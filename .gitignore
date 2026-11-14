@@ -1,0 +1,11 @@
+target/
+build/
+.mvn/wrapper/maven-wrapper.jar
+test-files/
+.env
+.env.*
+!.env.example
+.idea/
+.vscode/
+*.iml
+Thumbs.db
