@@ -342,4 +342,29 @@ class Phase2ModulesIT extends IntegrationTest {
 			.andExpect(status().isOk());
 		shop.owner().post("/api/v1/branches", "{\"name\":\"Second\",\"kind\":\"SHOP\"}").andExpect(status().isCreated());
 	}
+
+	@Test
+	void productListShowsQuantityOnHandAndAdjustmentSetsIt() throws Exception {
+		TestShop shop = newShop("general");
+		Trading t = new Trading(shop.owner());
+		long item = t.product("Pencil", "20", "10");
+		long branch = t.defaultBranch();
+		t.receive(t.supplier("S"), branch, item, "10", "10");
+		shop.owner().get("/api/v1/products").andExpect(jsonPath("$.items[?(@.id==%d)].onHand".formatted(item)).value("10.000"));
+		shop.owner().post("/api/v1/adjustments", """
+				{"branchId":%d,"reason":"OTHER","note":"Quick edit","lines":[{"productId":%d,"qty":"-4"}]}"""
+			.formatted(branch, item)).andExpect(status().isCreated());
+		shop.owner().get("/api/v1/products").andExpect(jsonPath("$.items[?(@.id==%d)].onHand".formatted(item)).value("6.000"));
+	}
+
+	@Test
+	void shopWithoutTillSessionsSellsEvenWhenTheBranchHasNoTill() throws Exception {
+		TestShop shop = newShop("general");
+		platformUser("SUPER_ADMIN").put("/api/v1/platform/shops/" + shop.id() + "/modules", "{\"till_sessions\":false}")
+			.andExpect(status().isOk());
+		TestDatabase.superuser().update("delete from till where shop_id = ?", shop.id());
+		int branches = TestDatabase.superuser().queryForObject("select count(*) from branch where shop_id = ?",
+				Integer.class, shop.id());
+		shop.owner().get("/api/v1/till-sessions/current").andExpect(jsonPath("$.length()").value(branches));
+	}
 }

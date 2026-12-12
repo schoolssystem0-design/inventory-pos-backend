@@ -377,11 +377,11 @@ public class TillService {
 
 	/** The branch's session for today when the shop does not open and close tills; yesterday's is closed at its expected cash. */
 	private long autoSession(long branchId) {
-		Long tillId = jdbc.queryForList("select id from till where branch_id = ? and active order by id limit 1",
-				Long.class, branchId).stream().findFirst().orElse(null);
-		if (tillId == null) {
-			throw ApiException.rule("no_till", "This branch has no till. Add one under Branches and tills.");
-		}
+		// A branch without a till (or with it switched off) must still be able to sell: use any till, else make one.
+		Long tillId = jdbc.queryForList("select id from till where branch_id = ? order by active desc, id limit 1",
+				Long.class, branchId).stream().findFirst()
+			.orElseGet(() -> jdbc.queryForObject("insert into till (shop_id, branch_id, name) values (?, ?, 'Till 1') returning id",
+					Long.class, TenantContext.requireShopId(), branchId));
 		LocalDate today = time.today();
 		for (int attempt = 0; attempt < 2; attempt++) {
 			Map<String, Object> open = jdbc.queryForList("""
@@ -397,14 +397,13 @@ public class TillService {
 						update till_session set closed_at = now(), counted_cash = ?, expected_cash = ?, difference = 0,
 						       counted_other = '{}'::jsonb, note = 'Closed automatically' where id = ?""", expected, expected, id);
 			}
-			try {
-				return jdbc.queryForObject("""
-						insert into till_session (shop_id, till_id, branch_id, user_id, actor_name, opening_float, business_date, auto)
-						values (?, ?, ?, null, 'Counter', 0, ?, true) returning id""", Long.class,
-						TenantContext.requireShopId(), tillId, branchId, Date.valueOf(today));
-			}
-			catch (DuplicateKeyException e) {
-				// another request opened it first: read it on the next round
+			// on conflict: another request opened it first, and the next round reads that one.
+			List<Long> made = jdbc.queryForList("""
+					insert into till_session (shop_id, till_id, branch_id, user_id, actor_name, opening_float, business_date, auto)
+					values (?, ?, ?, null, 'Counter', 0, ?, true) on conflict do nothing returning id""", Long.class,
+					TenantContext.requireShopId(), tillId, branchId, Date.valueOf(today));
+			if (!made.isEmpty()) {
+				return made.get(0);
 			}
 		}
 		throw ApiException.conflict("till_open", "The till could not be prepared. Try again.");

@@ -61,7 +61,7 @@ public class ProductService {
 
 	public record ProductListItem(long id, String sku, String name, String urduName, Long categoryId,
 			String categoryName, String brandName, String unitName, String kind, String price, String costAvg,
-			String barcode, boolean active, Long imageFileId, String formula) {
+			String barcode, boolean active, Long imageFileId, String formula, String onHand) {
 	}
 
 	/**
@@ -155,7 +155,8 @@ public class ProductService {
 		List<ProductListItem> items = jdbc.query("""
 				select p.*, c.name as category_name, b.name as brand_name, u.name as unit_name,
 				       (select barcode from product_barcode pb where pb.product_id = p.id order by pb.id limit 1) as barcode,
-				       (select formula from product_pharma f where f.product_id = p.id) as formula
+				       (select formula from product_pharma f where f.product_id = p.id) as formula,
+				       (select coalesce(sum(s.qty), 0) from product_stock s where s.product_id = p.id) as on_hand
 				from product p
 				left join category c on c.id = p.category_id
 				left join brand b on b.id = p.brand_id
@@ -165,7 +166,8 @@ public class ProductService {
 						rs.getString("brand_name"), rs.getString("unit_name"), rs.getString("kind"),
 						Amounts.text(rs.getBigDecimal("price")),
 						showCost ? Amounts.text(rs.getBigDecimal("cost_avg")) : null, rs.getString("barcode"),
-						rs.getBoolean("active"), (Long) rs.getObject("image_file_id"), rs.getString("formula")),
+						rs.getBoolean("active"), (Long) rs.getObject("image_file_id"), rs.getString("formula"),
+						Amounts.qtyText(rs.getBigDecimal("on_hand"))),
 				pageArgs.toArray());
 		return PageResponse.of(items, query.page(), query.size(), total == null ? 0 : total);
 	}
