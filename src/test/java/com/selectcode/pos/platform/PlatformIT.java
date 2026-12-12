@@ -78,7 +78,8 @@ class PlatformIT extends IntegrationTest {
 			List<String> defaults = TestDatabase.superuser().queryForList(
 					"select unnest(default_modules) from shop_type where type_key = ?", String.class, type);
 			List<String> enabled = json(created, "$.modules");
-			assertThat(enabled).containsExactlyInAnyOrderElementsOf(defaults);
+			// created with three branches, so the branches module comes on top of the type's own
+			assertThat(enabled).containsExactlyInAnyOrderElementsOf(java.util.stream.Stream.concat(defaults.stream(), java.util.stream.Stream.of("multi_branch")).toList());
 
 			var profile = admin.get("/api/v1/platform/shops/" + id).andExpect(status().isOk());
 			assertThat((Integer) json(profile, "$.usage.branches")).isEqualTo(3);
