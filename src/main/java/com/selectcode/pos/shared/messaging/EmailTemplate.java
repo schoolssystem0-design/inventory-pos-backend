@@ -6,7 +6,8 @@ import org.springframework.web.util.HtmlUtils;
 
 /**
  * The HTML look of every email, built from the plain text body (which is still sent alongside it). A link on its own
- * line becomes a button and a sign-in code is shown large. Inline styles and tables because mail apps need them.
+ * line becomes a button, a sign-in code is shown large and tab-separated lines become a table. A body with a table is
+ * a shop's document, so its first line (the shop's name) heads the email. Inline styles because mail apps need them.
  */
 final class EmailTemplate {
 
@@ -49,11 +50,61 @@ final class EmailTemplate {
 	static String html(String subject, String body, String brand) {
 		// Escape first: names and receipt lines are typed by users and must never become markup.
 		String title = escape(subject);
-		String text = escape(body.replace("\r\n", "\n").strip());
+		String plain = body.replace("\r\n", "\n").strip();
+		String header = brand;
+		int firstBreak = plain.indexOf('\n');
+		if (plain.indexOf('\t') >= 0 && firstBreak > 0) {
+			header = plain.substring(0, firstBreak);
+			plain = plain.substring(firstBreak + 1).strip();
+		}
+		String text = escape(plain).replace("&#9;", "\t");
 		text = LINK.matcher(text).replaceAll(BUTTON.formatted(Matcher.quoteReplacement(title)));
 		text = CODE.matcher(text).replaceAll(CODE_BLOCK);
-		String name = escape(brand);
-		return PAGE.formatted(name, title, text, name);
+		return PAGE.formatted(escape(header), title, tables(text), escape(brand));
+	}
+
+	/** Runs of tab-separated lines become one table each: first column left, the others right. */
+	private static String tables(String text) {
+		StringBuilder out = new StringBuilder();
+		boolean inTable = false;
+		for (String line : text.split("\n", -1)) {
+			if (line.indexOf('\t') < 0) {
+				if (inTable) {
+					out.append("</table>");
+					inTable = false;
+				}
+				out.append(line).append('\n');
+				continue;
+			}
+			if (!inTable) {
+				out.append("<table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"white-space:normal\">");
+				inTable = true;
+			}
+			String[] cells = line.split("\t", -1);
+			String style = "padding:6px 0;border-bottom:1px solid #e1e6e7;vertical-align:top";
+			if (cells[0].equals("Item")) {
+				style += ";font-size:12px;color:#5f6b6e;font-weight:bold";
+			}
+			else if (cells[0].equals("Total")) {
+				style += ";font-size:18px;font-weight:bold;border-bottom:2px solid #1f2628";
+			}
+			else if (cells[0].equals("Due")) {
+				style += ";font-weight:bold";
+			}
+			out.append("<tr>");
+			for (int i = 0; i < cells.length; i++) {
+				out.append("<td style=\"").append(style)
+					.append(i == 0 ? "" : ";text-align:right;white-space:nowrap;padding-left:12px")
+					.append("\">")
+					.append(cells[i])
+					.append("</td>");
+			}
+			out.append("</tr>");
+		}
+		if (inTable) {
+			out.append("</table>");
+		}
+		return out.toString().stripTrailing();
 	}
 
 	private static String escape(String value) {
