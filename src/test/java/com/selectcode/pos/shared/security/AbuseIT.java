@@ -17,7 +17,9 @@ class AbuseIT extends IntegrationTest {
 
 	@Test
 	void technicianCannotPriceRepairPartsBelowTheListPrice() throws Exception {
-		TestShop shop = newShop("electronics");
+		TestShop shop = newShop("general");
+		platformUser("SUPER_ADMIN").put("/api/v1/platform/shops/" + shop.id() + "/modules", "{\"repairs\":true}")
+			.andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
 		Trading t = new Trading(shop.owner());
 		long part = t.product("Battery", "3000", "1500");
 		t.receive(t.supplier("S"), t.defaultBranch(), part, "5", "1500");

@@ -225,8 +225,6 @@ class QaSecurityIT extends IntegrationTest {
 		var db = TestDatabase.superuser();
 		assertThat(db.queryForObject("select count(*) from stored_file where shop_id = ?", Integer.class, oldId))
 			.as("demo has photos").isPositive();
-		assertThat(db.queryForObject("select count(*) from repair_job where shop_id = ?", Integer.class, oldId))
-			.as("demo has repair jobs").isPositive();
 		List<String> keys = db.queryForList("select storage_key from stored_file where shop_id = ?", String.class, oldId);
 		assertThat(storage.get(keys.getFirst())).isNotEmpty();
 		// Resetting purges the old shop.

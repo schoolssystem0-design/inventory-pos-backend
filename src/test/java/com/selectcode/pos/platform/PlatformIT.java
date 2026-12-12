@@ -96,9 +96,6 @@ class PlatformIT extends IntegrationTest {
 			if (type.equals("medical")) {
 				assertThat(roles).contains("PHARMACIST");
 			}
-			if (type.equals("mobile")) {
-				assertThat(roles).contains("TECHNICIAN");
-			}
 			Map<String, Object> settings = TestDatabase.superuser()
 				.queryForMap("select tax_mode, tax_rate, receipt_language from shop_settings where shop_id = ?", id);
 			assertThat(settings.get("tax_mode")).isEqualTo("EXCLUSIVE");
@@ -236,10 +233,10 @@ class PlatformIT extends IntegrationTest {
 
 	@Test
 	void superAdminSetsTheShopsPriceAndModulesStayAsTheTypeGives() throws Exception {
-		TestShop shop = newShop("electronics");
+		TestShop shop = newShop("mobile");
 		ApiClient admin = platformUser("BILLING");
 		List<String> before = json(shop.owner().get("/api/v1/shop/context"), "$.modules[*].key");
-		assertThat(before).contains("repairs");
+		assertThat(before).contains("serials").doesNotContain("repairs");
 		var profile = admin.patch("/api/v1/platform/shops/" + shop.id() + "/subscription",
 				"{\"price\":\"4000\",\"cycle\":\"MONTH\"}").andExpect(status().isOk());
 		assertThat((String) json(profile, "$.subscription.price")).isEqualTo("4000.00");
