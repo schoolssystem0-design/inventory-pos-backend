@@ -47,7 +47,7 @@ public class OnboardingService {
 				select (s.address is not null and s.phones is not null) as profile, s.logo_file_id is not null as logo,
 				       (select count(*) from app_user) > 1 as users, (select count(*) from product) > 0 as products,
 				       exists (select 1 from stock_movement where move_type in ('OPENING', 'PURCHASE')) as stock,
-				       s.printer_tested as printer, exists (select 1 from sale) as sale
+				       exists (select 1 from sale) as sale
 				from shop_settings s where s.shop_id = ?""", TenantContext.requireShopId());
 		List<Step> steps = List.of(
 				new Step("profile", "Business details and receipt header", (Boolean) m.get("profile"), "/settings"),
@@ -55,7 +55,6 @@ public class OnboardingService {
 				new Step("users", "Add your staff", (Boolean) m.get("users"), "/users"),
 				new Step("products", "Add or import products", (Boolean) m.get("products"), "/products/import"),
 				new Step("stock", "Enter opening stock", (Boolean) m.get("stock"), "/stock/opening"),
-				new Step("printer", "Test the receipt printer", (Boolean) m.get("printer"), "/settings"),
 				new Step("sale", "Make a test sale", (Boolean) m.get("sale"), "/pos"));
 		int done = (int) steps.stream().filter(Step::done).count();
 		return new Checklist(steps, done, steps.size(), done == steps.size());
@@ -68,12 +67,6 @@ public class OnboardingService {
 			.findFirst()
 			.orElseThrow(() -> ApiException.notFound("Shop"));
 		return TenantContext.callAsShop(shopId, () -> tx.execute(s -> checklist()));
-	}
-
-	@Transactional
-	public Checklist printerTested() {
-		jdbc.update("update shop_settings set printer_tested = true where shop_id = ?", TenantContext.requireShopId());
-		return checklist();
 	}
 
 	@Transactional(readOnly = true)

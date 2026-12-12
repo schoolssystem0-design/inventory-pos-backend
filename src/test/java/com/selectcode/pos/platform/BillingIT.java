@@ -137,10 +137,9 @@ class BillingIT extends IntegrationTest {
 		ApiClient owner = shop.owner();
 		owner.get("/api/v1/onboarding").andExpect(jsonPath("$.complete").value(false))
 			.andExpect(jsonPath("$.steps[?(@.key=='sale')].done").value(false));
-		owner.post("/api/v1/onboarding/printer-tested").andExpect(jsonPath("$.steps[?(@.key=='printer')].done").value(true));
 		ApiClient platform = platformUser("SUPER_ADMIN");
 		platform.get("/api/v1/platform/shops/" + shop.id() + "/onboarding").andExpect(status().isOk())
-			.andExpect(jsonPath("$.steps[?(@.key=='printer')].done").value(true));
+			.andExpect(jsonPath("$.total").value(6));
 		String version = Trading.read(owner.get("/api/v1/terms"), "$.currentVersion");
 		owner.get("/api/v1/terms").andExpect(jsonPath("$.required").value(true));
 		owner.post("/api/v1/terms/accept", "{\"version\":\"0.0\"}").andExpect(status().isUnprocessableContent());

@@ -124,12 +124,6 @@ class BillingController {
 		return onboarding.checklist();
 	}
 
-	@PreAuthorize("hasAuthority('settings.edit')")
-	@PostMapping("/onboarding/printer-tested")
-	Checklist printerTested() {
-		return onboarding.printerTested();
-	}
-
 	@AnyAuthenticated
 	@GetMapping("/terms")
 	Terms terms() {
