@@ -13,7 +13,6 @@ import com.selectcode.pos.iam.app.UserAdminService.UserView;
 import com.selectcode.pos.platform.PlatformPrincipal;
 import com.selectcode.pos.platform.app.PlatformAdminService;
 import com.selectcode.pos.platform.app.PlatformAdminService.Overview;
-import com.selectcode.pos.platform.app.PlatformAdminService.PlanView;
 import com.selectcode.pos.platform.app.PlatformAdminService.PlatformAuditEntry;
 import com.selectcode.pos.platform.app.PlatformAdminService.PlatformUserCreated;
 import com.selectcode.pos.platform.app.PlatformAdminService.PlatformUserInput;
@@ -175,7 +174,7 @@ class PlatformController {
 		return me((PlatformPrincipal) CurrentActor.require(), support.current());
 	}
 
-	// ------------------------------------------------------------------ overview, types, plans
+	// ------------------------------------------------------------------ overview, types
 
 	@PreAuthorize(PlatformAuthorities.HAS_SHOPS_VIEW)
 	@GetMapping("/overview")
@@ -187,12 +186,6 @@ class PlatformController {
 	@GetMapping("/shop-types")
 	List<ShopTypeView> shopTypes() {
 		return admin.shopTypes();
-	}
-
-	@PreAuthorize(PlatformAuthorities.IS_PLATFORM)
-	@GetMapping("/plans")
-	List<PlanView> plans() {
-		return admin.plans();
 	}
 
 	@PreAuthorize(PlatformAuthorities.IS_PLATFORM)
@@ -210,10 +203,10 @@ class PlatformController {
 	@PreAuthorize(PlatformAuthorities.HAS_SHOPS_VIEW)
 	@GetMapping("/shops")
 	PageResponse<ShopListItem> shops(@RequestParam(required = false) String q,
-			@RequestParam(required = false) String type, @RequestParam(required = false) String plan,
+			@RequestParam(required = false) String type,
 			@RequestParam(required = false) String status, @RequestParam(required = false) String city,
 			@RequestParam(required = false) Integer page, @RequestParam(required = false) Integer size) {
-		return shops.list(new ShopQuery(q, type, plan, status, city, PageResponse.page(page), PageResponse.size(size)));
+		return shops.list(new ShopQuery(q, type, status, city, PageResponse.page(page), PageResponse.size(size)));
 	}
 
 	@PreAuthorize(PlatformAuthorities.HAS_SHOPS_CREATE)

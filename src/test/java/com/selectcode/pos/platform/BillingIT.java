@@ -30,7 +30,7 @@ class BillingIT extends IntegrationTest {
 
 	@Test
 	void overdueShopGoesGraceThenReadOnlyAndPaymentBringsItBack() throws Exception {
-		TestShop shop = newShop("general", "business", 14);
+		TestShop shop = newShop("general", 14);
 		ApiClient platform = platformUser("SUPER_ADMIN");
 		// The trial ended 3 days ago and nothing was paid.
 		TestDatabase.superuser().update("update subscription set next_due_on = ? where shop_id = ?",
@@ -43,7 +43,7 @@ class BillingIT extends IntegrationTest {
 		Integer invoiceId = Trading.read(platform.get("/api/v1/platform/subscription-invoices?shopId=" + shop.id()),
 				"$[0].id");
 		platform.get("/api/v1/platform/subscription-invoices/" + invoiceId)
-			.andExpect(jsonPath("$.total").value("5500.00"))
+			.andExpect(jsonPath("$.total").value("2500.00"))
 			.andExpect(jsonPath("$.status").value("OPEN"));
 		// Overdue reminder sent once, however often the job runs (TC-BIL-05).
 		billing.runDaily();
@@ -68,7 +68,7 @@ class BillingIT extends IntegrationTest {
 		}
 		// SelectCode records the payment: Active again, next due moves a month.
 		platform.post("/api/v1/platform/subscription-invoices/" + invoiceId + "/payments",
-				"{\"amount\":\"5500\",\"method\":\"BANK\",\"reference\":\"HBL-123\"}").andExpect(status().isCreated())
+				"{\"amount\":\"2500\",\"method\":\"BANK\",\"reference\":\"HBL-123\"}").andExpect(status().isCreated())
 			.andExpect(jsonPath("$.status").value("PAID"));
 		assertThat(shopStatus(shop)).isEqualTo("ACTIVE");
 		shop.owner().post("/api/v1/brands", "{\"name\":\"Back brand\"}").andExpect(status().isCreated());
@@ -82,7 +82,7 @@ class BillingIT extends IntegrationTest {
 
 	@Test
 	void remindersSevenThreeOneDaysBefore() throws Exception {
-		TestShop shop = newShop("general", "starter", 0);
+		TestShop shop = newShop("general", 0);
 		TestDatabase.superuser().update("update subscription set next_due_on = ? where shop_id = ?",
 				java.sql.Date.valueOf(today().plusDays(7)), shop.id());
 		billing.runDaily();
@@ -101,42 +101,22 @@ class BillingIT extends IntegrationTest {
 	}
 
 	@Test
-	void upgradeAppliesNowWithProRataDowngradeWaits() throws Exception {
-		TestShop shop = newShop("general", "starter", 0);
+	void movingATrialShopsDueDateToThePastEndsTheTrialNow() throws Exception {
+		TestShop shop = newShop("general");
 		ApiClient platform = platformUser("SUPER_ADMIN");
-		TestDatabase.superuser().update("update subscription set next_due_on = ? where shop_id = ?",
-				java.sql.Date.valueOf(today().plusDays(15)), shop.id());
-		platform.post("/api/v1/platform/shops/" + shop.id() + "/plan-change", "{\"planKey\":\"business\"}")
-			.andExpect(jsonPath("$.effect").value("UPGRADED"))
-			.andExpect(jsonPath("$.invoice.kind").value("UPGRADE"));
-		assertThat(plan(shop)).isEqualTo("business");
-		// The 3rd user is now allowed (Business allows 8).
-		createUser(shop, "CASHIER", unique("u"));
-		shop.owner().post("/api/v1/users", "{\"username\":\"" + unique("x") + "\",\"displayName\":\"X\",\"roleId\":"
-				+ TestDatabase.superuser().queryForObject("select id from role where shop_id = ? and system_key = 'CASHIER'",
-						Long.class, shop.id())
-				+ ",\"password\":\"Long-Enough-Pass-9\"}").andExpect(status().isCreated());
-		// Downgrade is booked for the next cycle; nothing changes now and nothing is deleted.
-		platform.post("/api/v1/platform/shops/" + shop.id() + "/plan-change", "{\"planKey\":\"starter\"}")
-			.andExpect(jsonPath("$.effect").value("DOWNGRADE_BOOKED"));
-		assertThat(plan(shop)).isEqualTo("business");
-		TestDatabase.superuser().update("update subscription set next_due_on = ? where shop_id = ?",
-				java.sql.Date.valueOf(today()), shop.id());
-		billing.runDaily();
-		assertThat(plan(shop)).isEqualTo("starter");
-		assertThat(TestDatabase.superuser().queryForObject("select count(*) from app_user where shop_id = ?",
-				Integer.class, shop.id())).isGreaterThan(2);
-		// Over the Starter limit of 2 users: no new users (TC-BIL-03).
-		shop.owner().post("/api/v1/users", "{\"username\":\"" + unique("y") + "\",\"displayName\":\"Y\",\"roleId\":"
-				+ TestDatabase.superuser().queryForObject("select id from role where shop_id = ? and system_key = 'CASHIER'",
-						Long.class, shop.id())
-				+ ",\"password\":\"Long-Enough-Pass-9\"}").andExpect(status().isPaymentRequired())
-			.andExpect(jsonPath("$.code").value("plan_limit"));
+		String yesterday = today().minusDays(1).toString();
+		platform.patch("/api/v1/platform/shops/" + shop.id() + "/subscription", "{\"nextDueOn\":\"" + yesterday + "\"}")
+			.andExpect(status().isOk());
+		assertThat(shopStatus(shop)).isEqualTo("GRACE");
+		assertThat(TestDatabase.superuser().queryForObject("select trial_ends_on::text from shop where id = ?", String.class,
+				shop.id())).isEqualTo(yesterday);
+		platform.get("/api/v1/platform/subscription-invoices?shopId=" + shop.id() + "&status=OPEN")
+			.andExpect(jsonPath("$[0].kind").value("RENEWAL"));
 	}
 
 	@Test
 	void switchedOffModuleEndpointsAnswerModuleDisabled() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		ApiClient owner = shop.owner();
 		// General store: serials, buyback, warranty, quotations and variants are off by default (TC-SEC-02).
 		for (String url : new String[] { "/api/v1/serials", "/api/v1/serials/123", "/api/v1/buybacks",
@@ -153,7 +133,7 @@ class BillingIT extends IntegrationTest {
 
 	@Test
 	void onboardingChecklistAndTerms() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		ApiClient owner = shop.owner();
 		owner.get("/api/v1/onboarding").andExpect(jsonPath("$.complete").value(false))
 			.andExpect(jsonPath("$.steps[?(@.key=='sale')].done").value(false));
@@ -170,7 +150,7 @@ class BillingIT extends IntegrationTest {
 
 	@Test
 	void closedShopIsPurgedAfterItsDaysButBillingKept() throws Exception {
-		TestShop shop = newShop("general", "starter", 0);
+		TestShop shop = newShop("general", 0);
 		ApiClient platform = platformUser("SUPER_ADMIN");
 		billing.runDaily();
 		platform.post("/api/v1/platform/shops/" + shop.id() + "/close",
@@ -190,11 +170,6 @@ class BillingIT extends IntegrationTest {
 
 	private static String shopStatus(TestShop shop) {
 		return TestDatabase.superuser().queryForObject("select status from shop where id = ?", String.class, shop.id());
-	}
-
-	private static String plan(TestShop shop) {
-		return TestDatabase.superuser().queryForObject(
-				"select p.plan_key from shop s join plan p on p.id = s.plan_id where s.id = ?", String.class, shop.id());
 	}
 
 	private static java.util.List<String> reminders(TestShop shop) {

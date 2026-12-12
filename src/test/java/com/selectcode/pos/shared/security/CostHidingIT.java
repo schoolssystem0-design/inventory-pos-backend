@@ -31,7 +31,7 @@ class CostHidingIT extends IntegrationTest {
 
 	@Test
 	void cashierNeverSeesCostInAnyResponse() throws Exception {
-		TestShop shop = newShop("super_store", "enterprise");
+		TestShop shop = newShop("super_store");
 		Integer unitId = json(shop.owner().get("/api/v1/units"), "$[0].id");
 		Integer productId = json(shop.owner().post("/api/v1/products", """
 				{"name":"Cooking oil 5L","price":"2950","costPrice":"2600","unitId":%d,"barcodes":["8960001112223"]}"""
@@ -71,7 +71,7 @@ class CostHidingIT extends IntegrationTest {
 
 	@Test
 	void cashierCannotSetCostOrChangePricesOrManageUsers() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		ApiClient cashier = userWithRole(shop, "CASHIER", unique("cash"));
 		cashier.post("/api/v1/products", "{\"name\":\"x\",\"price\":\"1\",\"unitId\":1}").andExpect(status().isForbidden());
 		cashier.get("/api/v1/users").andExpect(status().isForbidden());
@@ -94,7 +94,7 @@ class CostHidingIT extends IntegrationTest {
 
 	@Test
 	void managerWithoutPricePermissionCannotChangePrice() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		Integer unitId = json(shop.owner().get("/api/v1/units"), "$[0].id");
 		Integer id = json(shop.owner().post("/api/v1/products", "{\"name\":\"Pen\",\"price\":\"50\",\"unitId\":" + unitId + "}")
 			.andExpect(status().isCreated()), "$.id");

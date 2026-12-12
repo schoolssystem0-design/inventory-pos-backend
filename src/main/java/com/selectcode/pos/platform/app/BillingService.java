@@ -1,7 +1,6 @@
 package com.selectcode.pos.platform.app;
 
 import com.selectcode.pos.notifications.app.Notifier;
-import com.selectcode.pos.platform.app.ShopAdminService.SubscriptionUpdate;
 import com.selectcode.pos.shared.audit.AuditService;
 import com.selectcode.pos.shared.jobs.Jobs;
 import com.selectcode.pos.shared.money.Amounts;
@@ -46,7 +45,7 @@ public class BillingService {
 	private static final Logger log = LoggerFactory.getLogger(BillingService.class);
 
 	public record InvoiceView(long id, long shopId, String shopCode, String shopName, String number, String kind,
-			String planName, String cycle, LocalDate periodFrom, LocalDate periodTo, String amount, String discount,
+			String cycle, LocalDate periodFrom, LocalDate periodTo, String amount, String discount,
 			String total, String paid, String balance, LocalDate dueOn, String status, Instant paidAt, String note) {
 	}
 
@@ -56,25 +55,15 @@ public class BillingService {
 	public record InvoiceInput(String amount, LocalDate dueOn, String note) {
 	}
 
-	public record PlanChange(String planKey, String cycle) {
-	}
-
-	public record PlanChangeResult(String effect, String planKey, LocalDate effectiveOn, InvoiceView invoice) {
-	}
-
 	public record StatusOverride(String status, String reason) {
 	}
 
-	public record JobResult(int invoicesMade, int remindersSent, int statusChanges, int plansApplied) {
+	public record JobResult(int invoicesMade, int remindersSent, int statusChanges) {
 	}
 
 	private final JdbcTemplate jdbc;
 
 	private final com.selectcode.pos.shared.files.FileStorage storage;
-
-	private final ShopAdminService shops;
-
-	private final ShopModuleService modules;
 
 	private final Notifier notifier;
 
@@ -88,13 +77,11 @@ public class BillingService {
 
 	private final TransactionTemplate inShopTx;
 
-	BillingService(JdbcTemplate jdbc, ShopAdminService shops, ShopModuleService modules, Notifier notifier,
+	BillingService(JdbcTemplate jdbc, Notifier notifier,
 			AuditService audit, Jobs jobs, Clock clock, PlatformTransactionManager transactions,
 			com.selectcode.pos.shared.files.FileStorage storage) {
 		this.storage = storage;
 		this.jdbc = jdbc;
-		this.shops = shops;
-		this.modules = modules;
 		this.notifier = notifier;
 		this.audit = audit;
 		this.jobs = jobs;
@@ -122,15 +109,15 @@ public class BillingService {
 			args.add(status.trim().toUpperCase());
 		}
 		return jdbc.query("""
-				select i.*, s.code, s.name as shop_name, p.name as plan_name from subscription_invoice i
-				join shop s on s.id = i.shop_id join plan p on p.id = i.plan_id""" + where
+				select i.*, s.code, s.name as shop_name from subscription_invoice i
+				join shop s on s.id = i.shop_id""" + where
 				+ " order by i.due_on desc, i.id desc limit 500", (rs, n) -> invoice(rs), args.toArray());
 	}
 
 	public InvoiceView invoice(long id) {
 		return jdbc.query("""
-				select i.*, s.code, s.name as shop_name, p.name as plan_name from subscription_invoice i
-				join shop s on s.id = i.shop_id join plan p on p.id = i.plan_id where i.id = ?""", (rs, n) -> invoice(rs),
+				select i.*, s.code, s.name as shop_name from subscription_invoice i
+				join shop s on s.id = i.shop_id where i.id = ?""", (rs, n) -> invoice(rs),
 				id).stream().findFirst().orElseThrow(() -> ApiException.notFound("Invoice"));
 	}
 
@@ -140,7 +127,7 @@ public class BillingService {
 			Map<String, Object> sub = subscription(shopId);
 			BigDecimal amount = Amounts.requireMoney(in.amount(), "amount");
 			LocalDate due = in.dueOn() == null ? today() : in.dueOn();
-			return insertInvoice(shopId, "MANUAL", ((Number) sub.get("plan_id")).longValue(), (String) sub.get("cycle"),
+			return insertInvoice(shopId, "MANUAL", (String) sub.get("cycle"),
 					due, due, amount, BigDecimal.ZERO, due, in.note());
 		});
 		return invoice(id);
@@ -214,62 +201,6 @@ public class BillingService {
 		}
 	}
 
-	// ------------------------------------------------------------------ plan changes (BIL-09)
-
-	/**
-	 * Upgrades (a more expensive plan) apply now with an invoice for the price difference over the rest of the
-	 * period; downgrades are booked for the next cycle, and nothing is deleted when the lower plan's limits are
-	 * already exceeded (BIL-08).
-	 */
-	public PlanChangeResult changePlan(long shopId, PlanChange in) {
-		Map<String, Object> sub = subscription(shopId);
-		Map<String, Object> target = jdbc.queryForList("select * from plan where plan_key = ? and active",
-				in.planKey() == null ? "" : in.planKey().trim()).stream().findFirst()
-			.orElseThrow(() -> ApiException.field("planKey", "invalid", "Choose a plan"));
-		String cycle = in.cycle() == null || in.cycle().isBlank() ? (String) sub.get("cycle")
-				: in.cycle().trim().toUpperCase();
-		if (!Set.of("MONTH", "YEAR").contains(cycle)) {
-			throw ApiException.field("cycle", "invalid", "Choose MONTH or YEAR");
-		}
-		BigDecimal newPrice = (BigDecimal) target.get("YEAR".equals(cycle) ? "price_year" : "price_month");
-		BigDecimal oldPrice = (BigDecimal) sub.get("price");
-		long currentPlan = ((Number) sub.get("plan_id")).longValue();
-		long targetId = ((Number) target.get("id")).longValue();
-		if (targetId == currentPlan && cycle.equals(sub.get("cycle"))) {
-			throw ApiException.rule("same_plan", "The shop is already on this plan");
-		}
-		LocalDate today = today();
-		LocalDate nextDue = ((Date) sub.get("next_due_on")).toLocalDate();
-		if (newPrice.compareTo(oldPrice) > 0 || !cycle.equals(sub.get("cycle")) && newPrice.compareTo(oldPrice) >= 0) {
-			shops.changeSubscription(shopId, new SubscriptionUpdate((String) target.get("plan_key"), cycle, null, null, null));
-			InvoiceView invoice = null;
-			String status = jdbc.queryForObject("select status from shop where id = ?", String.class, shopId);
-			if (!"TRIAL".equals(status) && nextDue.isAfter(today)) {
-				LocalDate periodStart = "YEAR".equals(sub.get("cycle")) ? nextDue.minusYears(1) : nextDue.minusMonths(1);
-				long periodDays = Math.max(1, ChronoUnit.DAYS.between(periodStart, nextDue));
-				long remaining = ChronoUnit.DAYS.between(today, nextDue);
-				BigDecimal difference = newPrice.subtract(oldPrice).max(BigDecimal.ZERO)
-					.multiply(BigDecimal.valueOf(remaining))
-					.divide(BigDecimal.valueOf(periodDays), 2, RoundingMode.HALF_UP);
-				if (difference.signum() > 0) {
-					Long id = tx.execute(s -> insertInvoice(shopId, "UPGRADE", targetId, cycle, today, nextDue.minusDays(1),
-							difference, BigDecimal.ZERO, today, "Upgrade for the rest of the period"));
-					invoice = invoice(id);
-				}
-			}
-			tx.executeWithoutResult(s -> jdbc.update(
-					"update subscription set pending_plan_id = null, pending_cycle = null where shop_id = ?", shopId));
-			return new PlanChangeResult("UPGRADED", (String) target.get("plan_key"), today, invoice);
-		}
-		tx.executeWithoutResult(s -> {
-			jdbc.update("update subscription set pending_plan_id = ?, pending_cycle = ?, updated_at = now() where shop_id = ?",
-					targetId, cycle, shopId);
-			audit.recordPlatform("PLAN_DOWNGRADE_BOOKED", shopId,
-					Map.of("plan", target.get("plan_key"), "from", nextDue.toString()));
-		});
-		return new PlanChangeResult("DOWNGRADE_BOOKED", (String) target.get("plan_key"), nextDue, null);
-	}
-
 	/** Super admin override of the automatic status, with a reason (BIL-07). */
 	public void overrideStatus(long shopId, StatusOverride in) {
 		String status = in.status() == null ? "" : in.status().trim().toUpperCase();
@@ -305,33 +236,31 @@ public class BillingService {
 		});
 	}
 
-	/** Invoices, reminders, status moves and booked downgrades for every shop (callable from tests). */
+	/** Invoices, reminders and status moves for every shop (callable from tests). */
 	public JobResult runDaily() {
+		return run(null);
+	}
+
+	/** The same checks for one shop, e.g. right after its due date was changed. */
+	public JobResult runForShop(long shopId) {
+		return run(shopId);
+	}
+
+	private JobResult run(Long onlyShop) {
 		LocalDate today = today();
 		int invoices = 0;
 		int reminders = 0;
 		int changes = 0;
-		int plans = 0;
 		int daysBefore = setting("invoice_days_before", 7);
 		int graceDays = setting("grace_days", 7);
 		for (Map<String, Object> s : jdbc.queryForList("""
 				select s.id, s.status, s.trial_ends_on, s.email, sub.* from shop s join subscription sub on sub.shop_id = s.id
-				where s.status in ('TRIAL', 'ACTIVE', 'GRACE', 'READ_ONLY') and s.purged_at is null order by s.id""")) {
+				where s.status in ('TRIAL', 'ACTIVE', 'GRACE', 'READ_ONLY') and s.purged_at is null
+				and (?::bigint is null or s.id = ?) order by s.id""", onlyShop, onlyShop)) {
 			long shopId = ((Number) s.get("shop_id")).longValue();
 			try {
-				LocalDate nextDue = ((Date) s.get("next_due_on")).toLocalDate();
-				// Booked downgrade starts with the new period.
-				if (s.get("pending_plan_id") != null && !today.isBefore(nextDue)) {
-					String key = jdbc.queryForObject("select plan_key from plan where id = ?", String.class,
-							s.get("pending_plan_id"));
-					shops.changeSubscription(shopId, new SubscriptionUpdate(key, (String) s.get("pending_cycle"), null, null,
-							null));
-					tx.executeWithoutResult(t -> jdbc.update(
-							"update subscription set pending_plan_id = null, pending_cycle = null where shop_id = ?", shopId));
-					plans++;
-				}
 				Map<String, Object> sub = subscription(shopId);
-				nextDue = ((Date) sub.get("next_due_on")).toLocalDate();
+				LocalDate nextDue = ((Date) sub.get("next_due_on")).toLocalDate();
 				if (!today.isBefore(nextDue.minusDays(daysBefore))) {
 					LocalDate due = nextDue;
 					Boolean made = tx.execute(t -> renewalInvoice(shopId, sub, due));
@@ -346,7 +275,7 @@ public class BillingService {
 				log.warn("billing job failed for shop {}: {}", shopId, e.getMessage(), e);
 			}
 		}
-		return new JobResult(invoices, reminders, changes, plans);
+		return new JobResult(invoices, reminders, changes);
 	}
 
 	private boolean renewalInvoice(long shopId, Map<String, Object> sub, LocalDate due) {
@@ -356,22 +285,11 @@ public class BillingService {
 		if (exists != null && exists > 0) {
 			return false;
 		}
-		long planId = sub.get("pending_plan_id") != null ? ((Number) sub.get("pending_plan_id")).longValue()
-				: ((Number) sub.get("plan_id")).longValue();
-		String cycle = sub.get("pending_cycle") != null ? (String) sub.get("pending_cycle") : (String) sub.get("cycle");
-		BigDecimal price;
-		BigDecimal discount;
-		if (sub.get("pending_plan_id") != null) {
-			price = jdbc.queryForObject("select " + ("YEAR".equals(cycle) ? "price_year" : "price_month")
-					+ " from plan where id = ?", BigDecimal.class, planId);
-			discount = BigDecimal.ZERO;
-		}
-		else {
-			price = (BigDecimal) sub.get("price");
-			discount = (BigDecimal) sub.get("discount");
-		}
+		String cycle = (String) sub.get("cycle");
+		BigDecimal price = (BigDecimal) sub.get("price");
+		BigDecimal discount = (BigDecimal) sub.get("discount");
 		LocalDate to = ("YEAR".equals(cycle) ? due.plusYears(1) : due.plusMonths(1)).minusDays(1);
-		insertInvoice(shopId, "RENEWAL", planId, cycle, due, to, price, discount, due, null);
+		insertInvoice(shopId, "RENEWAL", cycle, due, to, price, discount, due, null);
 		return true;
 	}
 
@@ -466,7 +384,7 @@ public class BillingService {
 		audit.recordPlatform("SHOP_STATUS_" + status, shopId, Map.of("reason", reason));
 	}
 
-	private long insertInvoice(long shopId, String kind, long planId, String cycle, LocalDate from, LocalDate to,
+	private long insertInvoice(long shopId, String kind, String cycle, LocalDate from, LocalDate to,
 			BigDecimal amount, BigDecimal discount, LocalDate due, String note) {
 		long seq = jdbc.queryForObject("select count(*) + 1 from subscription_invoice", Long.class);
 		String number = "SUB-" + today().getYear() + "-" + String.format("%05d", seq);
@@ -476,9 +394,9 @@ public class BillingService {
 		}
 		BigDecimal total = amount.subtract(discount).max(BigDecimal.ZERO);
 		long id = jdbc.queryForObject("""
-				insert into subscription_invoice (shop_id, number, kind, plan_id, cycle, period_from, period_to, amount,
+				insert into subscription_invoice (shop_id, number, kind, cycle, period_from, period_to, amount,
 				                                  discount, total, due_on, note)
-				values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id""", Long.class, shopId, number, kind, planId, cycle,
+				values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id""", Long.class, shopId, number, kind, cycle,
 				Date.valueOf(from), Date.valueOf(to), amount, discount, total, Date.valueOf(due), note);
 		audit.recordPlatform("SUBSCRIPTION_INVOICE", shopId, Map.of("number", number, "total", total.toPlainString()));
 		return id;
@@ -518,7 +436,7 @@ public class BillingService {
 		BigDecimal total = rs.getBigDecimal("total");
 		BigDecimal paid = rs.getBigDecimal("paid");
 		return new InvoiceView(rs.getLong("id"), rs.getLong("shop_id"), rs.getString("code"), rs.getString("shop_name"),
-				rs.getString("number"), rs.getString("kind"), rs.getString("plan_name"), rs.getString("cycle"),
+				rs.getString("number"), rs.getString("kind"), rs.getString("cycle"),
 				rs.getObject("period_from", LocalDate.class), rs.getObject("period_to", LocalDate.class),
 				Amounts.text(rs.getBigDecimal("amount")), Amounts.text(rs.getBigDecimal("discount")), Amounts.text(total),
 				Amounts.text(paid), Amounts.text(total.subtract(paid)), rs.getObject("due_on", LocalDate.class),

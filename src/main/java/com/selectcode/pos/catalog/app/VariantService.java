@@ -2,7 +2,6 @@ package com.selectcode.pos.catalog.app;
 
 import com.selectcode.pos.shared.persistence.NumberSequences;
 import com.selectcode.pos.shared.audit.AuditService;
-import com.selectcode.pos.shared.features.PlanLimits;
 import com.selectcode.pos.shared.money.Amounts;
 import com.selectcode.pos.shared.security.CurrentActor;
 import com.selectcode.pos.shared.security.Permissions;
@@ -56,16 +55,13 @@ public class VariantService {
 
 	private final JdbcTemplate jdbc;
 
-	private final PlanLimits limits;
-
 	private final AuditService audit;
 
 	private final NumberSequences sequences;
 
-	VariantService(JdbcTemplate jdbc, PlanLimits limits, AuditService audit, NumberSequences sequences) {
+	VariantService(JdbcTemplate jdbc, AuditService audit, NumberSequences sequences) {
 		this.sequences = sequences;
 		this.jdbc = jdbc;
-		this.limits = limits;
 		this.audit = audit;
 	}
 
@@ -97,16 +93,6 @@ public class VariantService {
 		List<String> cols = !colours.isEmpty() ? colours : shades;
 		boolean shade = colours.isEmpty() && !shades.isEmpty();
 		List<String> columns = cols.isEmpty() ? java.util.Collections.singletonList(null) : cols;
-		long existing = jdbc.queryForObject("select count(*) from product", Long.class);
-		int toCreate = 0;
-		for (String size : rows) {
-			for (String col : columns) {
-				if (!variantExists(parentId, size, shade ? null : col, shade ? col : null)) {
-					toCreate++;
-				}
-			}
-		}
-		limits.check(PlanLimits.Limit.PRODUCTS, existing, toCreate);
 		jdbc.update("update product set kind = 'VARIANT_PARENT', version = version + 1 where id = ?", parentId);
 		String baseSku = (String) parent.get("sku");
 		for (String size : rows) {

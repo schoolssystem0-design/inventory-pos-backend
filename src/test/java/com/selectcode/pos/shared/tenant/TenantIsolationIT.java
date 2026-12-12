@@ -102,8 +102,8 @@ class TenantIsolationIT extends IntegrationTest {
 	void twoShops() throws Exception {
 		app = new JdbcTemplate(dataSource);
 		tx = new TransactionTemplate(transactionManager);
-		shopA = newShop("super_store", "enterprise");
-		shopB = newShop("medical", "enterprise");
+		shopA = newShop("super_store");
+		shopB = newShop("medical");
 		marker = unique("ZZB");
 		// Shop B gets one of everything, named with a marker that must never appear in Shop A's answers.
 		ApiClient b = shopB.owner();

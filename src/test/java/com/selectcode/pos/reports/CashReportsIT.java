@@ -37,7 +37,7 @@ class CashReportsIT extends IntegrationTest {
 	}
 
 	Day tradingDay() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		ApiClient owner = shop.owner();
 		Trading t = new Trading(owner);
 		long branch = t.defaultBranch();

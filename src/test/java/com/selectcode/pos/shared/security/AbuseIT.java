@@ -17,7 +17,7 @@ class AbuseIT extends IntegrationTest {
 
 	@Test
 	void technicianCannotPriceRepairPartsBelowTheListPrice() throws Exception {
-		TestShop shop = newShop("mobile", "enterprise");
+		TestShop shop = newShop("mobile");
 		Trading t = new Trading(shop.owner());
 		long part = t.product("Battery", "3000", "1500");
 		t.receive(t.supplier("S"), t.defaultBranch(), part, "5", "1500");
@@ -34,7 +34,7 @@ class AbuseIT extends IntegrationTest {
 
 	@Test
 	void challanPricesNeedThePriceChangePermission() throws Exception {
-		TestShop shop = newShop("hardware", "enterprise");
+		TestShop shop = newShop("hardware");
 		Trading t = new Trading(shop.owner());
 		long cement = t.product("Cement", "1450", "1300");
 		t.receive(t.supplier("S"), t.defaultBranch(), cement, "50", "1300");
@@ -56,7 +56,7 @@ class AbuseIT extends IntegrationTest {
 
 	@Test
 	void pointsCannotGoBelowZeroOrBeUsedInFractions() throws Exception {
-		TestShop shop = newShop("super_store", "enterprise");
+		TestShop shop = newShop("super_store");
 		Trading t = new Trading(shop.owner());
 		long session = t.openTill(t.defaultBranch(), "5000");
 		long item = t.product("Rice", "1000", "0", "SERVICE", null);
@@ -85,7 +85,7 @@ class AbuseIT extends IntegrationTest {
 
 	@Test
 	void documentsCannotBeUsedTwice() throws Exception {
-		TestShop shop = newShop("hardware", "enterprise");
+		TestShop shop = newShop("hardware");
 		Trading t = new Trading(shop.owner());
 		long session = t.openTill(t.defaultBranch(), "5000");
 		long pipe = t.product("Pipe", "500", "300");
@@ -106,7 +106,7 @@ class AbuseIT extends IntegrationTest {
 
 	@Test
 	void oddInputIsRefusedCleanly() throws Exception {
-		TestShop shop = newShop("super_store", "enterprise");
+		TestShop shop = newShop("super_store");
 		shopAdmin.setModules(shop.id(), QaSecurityIT.ALL_MODULES);
 		ApiClient o = shop.owner();
 		// Offers: nonsense values.

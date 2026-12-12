@@ -36,7 +36,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Shops for the super admin portal (PLT-07..15, BIL-04, ONB-01, ONB-04, ONB-07): the five-step creation wizard,
- * the shop list and profile, module switches, plan, suspension, closing and owner access.
+ * the shop list and profile, module switches, subscription price, suspension, closing and owner access.
  */
 @Service
 public class ShopAdminService {
@@ -54,8 +54,8 @@ public class ShopAdminService {
 			String code, String name, String city, String address, String phone, String email, String ntn,
 			// 2. Shop type and module adjustments
 			String typeKey, List<String> extraModules, List<String> removedModules,
-			// 3. Plan
-			String planKey, String cycle, String price, String discount, String setupFee, Integer trialDays,
+			// 3. Subscription (price set by the super admin per shop)
+			String cycle, String price, String discount, String setupFee, Integer trialDays,
 			LocalDate startDate,
 			// 4. Starting data
 			List<String> branches, String taxMode, String taxRate, String receiptLanguage, Boolean seedCategories,
@@ -70,22 +70,18 @@ public class ShopAdminService {
 	public record CodeCheck(String code, boolean available, String reason, String suggestion) {
 	}
 
-	public record ShopListItem(long id, String code, String name, String typeKey, String typeName, String planKey,
-			String planName, String status, String city, String ownerName, String phone, LocalDate trialEndsOn,
+	public record ShopListItem(long id, String code, String name, String typeKey, String typeName,
+			String status, String city, String ownerName, String phone, LocalDate trialEndsOn,
 			LocalDate nextDueOn, Instant createdAt) {
 	}
 
-	public record ShopQuery(String q, String typeKey, String planKey, String status, String city, int page, int size) {
+	public record ShopQuery(String q, String typeKey, String status, String city, int page, int size) {
 	}
 
 	public record Usage(long users, long branches, long products, long tills) {
 	}
 
-	public record Limits(Integer users, Integer branches, Integer products, Integer tills, int smsPerMonth,
-			int storageMb) {
-	}
-
-	public record SubscriptionView(String planKey, String planName, String cycle, String price, String discount,
+	public record SubscriptionView(String cycle, String price, String discount,
 			String setupFee, LocalDate startsOn, LocalDate nextDueOn) {
 	}
 
@@ -95,7 +91,7 @@ public class ShopAdminService {
 	public record ShopProfile(long id, String code, String name, String typeKey, String typeName, String status,
 			String statusReason, String ownerName, String phone, String email, String city, String address, String ntn,
 			String notes, String timezone, LocalDate trialEndsOn, LocalDate deleteAfter, Instant createdAt,
-			SubscriptionView subscription, Limits limits, Usage usage, List<ShopModuleService.ModuleState> modules,
+			SubscriptionView subscription, Usage usage, List<ShopModuleService.ModuleState> modules,
 			List<BranchSummary> branches, OwnerSummary owner, String shopUrl, long version) {
 	}
 
@@ -103,7 +99,7 @@ public class ShopAdminService {
 			String ownerName, String notes) {
 	}
 
-	public record SubscriptionUpdate(String planKey, String cycle, String price, String discount, LocalDate nextDueOn) {
+	public record SubscriptionUpdate(String cycle, String price, String discount, LocalDate nextDueOn) {
 	}
 
 	private final JdbcTemplate jdbc;
@@ -126,9 +122,12 @@ public class ShopAdminService {
 
 	private final com.selectcode.pos.shared.web.AppLinks links;
 
+	private final BillingService billing;
+
 	ShopAdminService(JdbcTemplate jdbc, ShopModuleService modules, ShopSetupService shopSetup, TaxonomyService taxonomy,
 			UserAdminService userAdmin, AuditService audit, JsonMapper json, PlatformTransactionManager transactions,
-			Clock clock, com.selectcode.pos.shared.web.AppLinks links) {
+			Clock clock, com.selectcode.pos.shared.web.AppLinks links, BillingService billing) {
+		this.billing = billing;
 		this.jdbc = jdbc;
 		this.modules = modules;
 		this.shopSetup = shopSetup;
@@ -168,22 +167,16 @@ public class ShopAdminService {
 			.stream()
 			.findFirst()
 			.orElseThrow(() -> ApiException.field("typeKey", "invalid", "Choose a shop type"));
-		Map<String, Object> plan = jdbc.queryForList("select * from plan where plan_key = ? and active",
-				in.planKey() == null ? "" : in.planKey().trim())
-			.stream()
-			.findFirst()
-			.orElseThrow(() -> ApiException.field("planKey", "invalid", "Choose a plan"));
 		String cycle = in.cycle() == null || in.cycle().isBlank() ? "MONTH" : in.cycle().trim().toUpperCase();
 		if (!Set.of("MONTH", "YEAR").contains(cycle)) {
 			throw ApiException.field("cycle", "invalid", "Choose MONTH or YEAR");
 		}
-		BigDecimal listPrice = (BigDecimal) plan.get(cycle.equals("YEAR") ? "price_year" : "price_month");
-		BigDecimal price = in.price() == null || in.price().isBlank() ? listPrice : Amounts.requireMoney(in.price(), "price");
+		BigDecimal price = Amounts.requireMoney(in.price(), "price");
 		BigDecimal discount = Amounts.nz(Amounts.parseMoney(in.discount(), "discount"));
 		if (discount.compareTo(price) > 0) {
 			throw ApiException.field("discount", "too_large", "The discount cannot be more than the price");
 		}
-		BigDecimal setupFee = in.setupFee() == null || in.setupFee().isBlank() ? (BigDecimal) plan.get("setup_fee")
+		BigDecimal setupFee = in.setupFee() == null || in.setupFee().isBlank() ? BigDecimal.ZERO
 				: Amounts.requireMoney(in.setupFee(), "setupFee");
 		int trialDays = in.trialDays() == null ? defaultTrialDays() : in.trialDays();
 		if (trialDays < 0 || trialDays > 90) {
@@ -209,19 +202,18 @@ public class ShopAdminService {
 
 		Long id = jdbc.queryForObject("select nextval(pg_get_serial_sequence('shop', 'id'))", Long.class);
 		long typeId = ((Number) type.get("id")).longValue();
-		long planId = ((Number) plan.get("id")).longValue();
 		String status = trialDays > 0 ? "TRIAL" : "ACTIVE";
 		return TenantContext.callAsShop(id, () -> tx.execute(t -> {
 			jdbc.update("""
-					insert into shop (id, code, name, shop_type_id, plan_id, status, owner_name, phone, email, city,
+					insert into shop (id, code, name, shop_type_id, status, owner_name, phone, email, city,
 					                  address, ntn, notes, trial_ends_on, created_by)
-					values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", id, code, name, typeId, planId, status,
+					values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", id, code, name, typeId, status,
 					ownerName, trim(in.phone(), 30), email, trim(in.city(), 100), trim(in.address(), 500),
 					trim(in.ntn(), 30), in.notes(), trialEnds == null ? null : Date.valueOf(trialEnds),
 					com.selectcode.pos.shared.security.CurrentActor.id());
 			jdbc.update("""
-					insert into subscription (shop_id, plan_id, cycle, price, discount, setup_fee, starts_on, next_due_on)
-					values (?, ?, ?, ?, ?, ?, ?, ?)""", id, planId, cycle, price, discount, setupFee, Date.valueOf(start),
+					insert into subscription (shop_id, cycle, price, discount, setup_fee, starts_on, next_due_on)
+					values (?, ?, ?, ?, ?, ?, ?)""", id, cycle, price, discount, setupFee, Date.valueOf(start),
 					Date.valueOf(trialEnds == null ? start : trialEnds));
 			Set<ModuleKey> enabled = modules.initialise(id, in.extraModules(), in.removedModules());
 			shopSetup.initialise(new ShopInit(name, trim(in.address(), 500), trim(in.phone(), 30), email,
@@ -236,8 +228,7 @@ public class ShopAdminService {
 			taxonomy.seed(categories, units);
 			SetupLink link = userAdmin.provisionShop(new OwnerInput(ownerName, in.ownerUsername(), ownerEmail,
 					trim(in.ownerPhone(), 30)), enabled);
-			audit.recordPlatform("SHOP_CREATED", id, Map.of("code", code, "name", name, "type", type.get("type_key"),
-					"plan", plan.get("plan_key")));
+			audit.recordPlatform("SHOP_CREATED", id, Map.of("code", code, "name", name, "type", type.get("type_key")));
 			return new ShopCreated(id, code, name, status, link, enabled.stream().map(ModuleKey::key).sorted().toList());
 		}));
 	}
@@ -257,10 +248,6 @@ public class ShopAdminService {
 			where.append(" and t.type_key = ?");
 			args.add(query.typeKey().trim());
 		}
-		if (query.planKey() != null && !query.planKey().isBlank()) {
-			where.append(" and p.plan_key = ?");
-			args.add(query.planKey().trim());
-		}
 		if (query.status() != null && !query.status().isBlank()) {
 			where.append(" and s.status = ?");
 			args.add(query.status().trim().toUpperCase());
@@ -269,17 +256,17 @@ public class ShopAdminService {
 			where.append(" and lower(s.city) = ?");
 			args.add(query.city().trim().toLowerCase());
 		}
-		String from = " from shop s join shop_type t on t.id = s.shop_type_id join plan p on p.id = s.plan_id"
+		String from = " from shop s join shop_type t on t.id = s.shop_type_id"
 				+ " left join subscription sub on sub.shop_id = s.id";
 		Long total = jdbc.queryForObject("select count(*)" + from + where, Long.class, args.toArray());
 		args.add(query.size());
 		args.add(query.page() * query.size());
 		List<ShopListItem> items = jdbc.query("""
-				select s.*, t.type_key, t.name as type_name, p.plan_key, p.name as plan_name, sub.next_due_on"""
+				select s.*, t.type_key, t.name as type_name, sub.next_due_on"""
 				+ from + where + " order by s.created_at desc, s.id desc limit ? offset ?",
 				(rs, i) -> new ShopListItem(rs.getLong("id"), rs.getString("code"), rs.getString("name"),
-						rs.getString("type_key"), rs.getString("type_name"), rs.getString("plan_key"),
-						rs.getString("plan_name"), rs.getString("status"), rs.getString("city"),
+						rs.getString("type_key"), rs.getString("type_name"),
+						rs.getString("status"), rs.getString("city"),
 						rs.getString("owner_name"), rs.getString("phone"), date(rs.getDate("trial_ends_on")),
 						date(rs.getDate("next_due_on")), rs.getTimestamp("created_at").toInstant()),
 				args.toArray());
@@ -288,16 +275,11 @@ public class ShopAdminService {
 
 	public ShopProfile profile(long id) {
 		Map<String, Object> s = shopRow(id);
-		Map<String, Object> plan = jdbc.queryForMap("select * from plan where id = ?", s.get("plan_id"));
 		SubscriptionView subscription = jdbc.query("""
-				select sub.*, p.plan_key, p.name as plan_name from subscription sub join plan p on p.id = sub.plan_id
-				where sub.shop_id = ?""", (rs, i) -> new SubscriptionView(rs.getString("plan_key"),
-				rs.getString("plan_name"), rs.getString("cycle"), Amounts.text(rs.getBigDecimal("price")),
+				select * from subscription where shop_id = ?""", (rs, i) -> new SubscriptionView(
+				rs.getString("cycle"), Amounts.text(rs.getBigDecimal("price")),
 				Amounts.text(rs.getBigDecimal("discount")), Amounts.text(rs.getBigDecimal("setup_fee")),
 				date(rs.getDate("starts_on")), date(rs.getDate("next_due_on"))), id).stream().findFirst().orElse(null);
-		Limits limits = new Limits((Integer) plan.get("max_users"), (Integer) plan.get("max_branches"),
-				(Integer) plan.get("max_products"), (Integer) plan.get("max_tills"), (Integer) plan.get("sms_per_month"),
-				(Integer) plan.get("storage_mb"));
 		record InShop(Usage usage, List<BranchSummary> branches, OwnerSummary owner) {
 		}
 		InShop inShop = TenantContext.callAsShop(id, () -> tx.execute(t -> new InShop(usage(),
@@ -311,12 +293,12 @@ public class ShopAdminService {
 				(String) s.get("owner_name"), (String) s.get("phone"), (String) s.get("email"), (String) s.get("city"),
 				(String) s.get("address"), (String) s.get("ntn"), (String) s.get("notes"), (String) s.get("timezone"),
 				date((java.sql.Date) s.get("trial_ends_on")), date((java.sql.Date) s.get("delete_after")),
-				((java.sql.Timestamp) s.get("created_at")).toInstant(), subscription, limits, inShop.usage(),
+				((java.sql.Timestamp) s.get("created_at")).toInstant(), subscription, inShop.usage(),
 				modules.states(id), inShop.branches(), inShop.owner(), links.shop(code, "/"),
 				((Number) s.get("version")).longValue());
 	}
 
-	/** Counts used against plan limits; must run with the shop in context. */
+	/** Counts shown on the shop profile; must run with the shop in context. */
 	public Usage usage() {
 		return new Usage(count("select count(*) from app_user where status = 'ACTIVE'"),
 				count("select count(*) from branch where active"), count("select count(*) from product where active"),
@@ -374,35 +356,30 @@ public class ShopAdminService {
 		tx.executeWithoutResult(t -> {
 			shopRow(id);
 			Map<String, Object> current = jdbc.queryForMap("select * from subscription where shop_id = ?", id);
-			long planId = ((Number) current.get("plan_id")).longValue();
-			Map<String, Object> plan = jdbc.queryForMap("select * from plan where id = ?", planId);
-			if (in.planKey() != null) {
-				plan = jdbc.queryForList("select * from plan where plan_key = ? and active", in.planKey().trim())
-					.stream()
-					.findFirst()
-					.orElseThrow(() -> ApiException.field("planKey", "invalid", "Choose a plan"));
-				planId = ((Number) plan.get("id")).longValue();
-			}
 			String cycle = in.cycle() == null ? (String) current.get("cycle") : in.cycle().trim().toUpperCase();
 			if (!Set.of("MONTH", "YEAR").contains(cycle)) {
 				throw ApiException.field("cycle", "invalid", "Choose MONTH or YEAR");
 			}
-			BigDecimal price = in.price() != null ? Amounts.requireMoney(in.price(), "price")
-					: (in.planKey() != null || in.cycle() != null)
-							? (BigDecimal) plan.get(cycle.equals("YEAR") ? "price_year" : "price_month")
-							: (BigDecimal) current.get("price");
+			BigDecimal price = in.price() != null ? Amounts.requireMoney(in.price(), "price") : (BigDecimal) current.get("price");
 			BigDecimal discount = in.discount() == null ? (BigDecimal) current.get("discount")
 					: Amounts.nz(Amounts.parseMoney(in.discount(), "discount"));
 			LocalDate nextDue = in.nextDueOn() == null ? ((java.sql.Date) current.get("next_due_on")).toLocalDate()
 					: in.nextDueOn();
 			jdbc.update("""
-					update subscription set plan_id = ?, cycle = ?, price = ?, discount = ?, next_due_on = ?, updated_at = now()
-					where shop_id = ?""", planId, cycle, price, discount, Date.valueOf(nextDue), id);
-			jdbc.update("update shop set plan_id = ?, updated_at = now() where id = ?", planId, id);
-			modules.applyPlan(id);
-			audit.recordPlatform("SUBSCRIPTION_CHANGED", id, Map.of("plan", plan.get("plan_key"), "cycle", cycle,
+					update subscription set cycle = ?, price = ?, discount = ?, next_due_on = ?, updated_at = now()
+					where shop_id = ?""", cycle, price, discount, Date.valueOf(nextDue), id);
+			// While on trial the first due date is the trial end, so the two move together.
+			if (in.nextDueOn() != null) {
+				jdbc.update("update shop set trial_ends_on = ?, updated_at = now() where id = ? and status = 'TRIAL'",
+						Date.valueOf(nextDue), id);
+			}
+			audit.recordPlatform("SUBSCRIPTION_CHANGED", id, Map.of("cycle", cycle,
 					"price", price.toPlainString(), "nextDueOn", nextDue.toString()));
 		});
+		// A due date in the past (or close) should make the invoice and change the status now, not tonight.
+		if (in.nextDueOn() != null) {
+			billing.runForShop(id);
+		}
 		Set<ModuleKey> enabled = modules.enabledFor(id);
 		TenantContext.runAsShop(id, () -> tx.executeWithoutResult(t -> userAdmin.ensureSystemRoles(enabled)));
 		return profile(id);

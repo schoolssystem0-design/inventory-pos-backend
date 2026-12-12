@@ -24,7 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Sends queued email and SMS (NTF-01, NTF-05, TC-NTF-01): a failed message is retried after 1, 5 and 15 minutes and
  * then marked failed. SMS go through the Android SMS gateway set in the platform settings ({@code sms_gateway_url},
- * the same gateway as the school system) and count against the plan's SMS per month.
+ * the same gateway as the school system).
  */
 @Service
 public class NotificationDispatcher {
@@ -81,11 +81,6 @@ public class NotificationDispatcher {
 			String channel = (String) n.get("channel");
 			String error = null;
 			try {
-				if ("SMS".equals(channel) && !hasSmsCredit(shopId)) {
-					jdbc.update("update notification set status = 'FAILED', last_error = ? where id = ?",
-							"No SMS left on the plan this month", id);
-					continue;
-				}
 				boolean ok = "EMAIL".equals(channel)
 						? messages.send(OutgoingMessage.email((String) n.get("recipient"), (String) n.get("subject"),
 								(String) n.get("body")))
@@ -114,17 +109,6 @@ public class NotificationDispatcher {
 			}
 		}
 		return sent;
-	}
-
-	private boolean hasSmsCredit(long shopId) {
-		Map<String, Object> plan = jdbc.queryForMap("""
-				select p.sms_per_month from shop s join plan p on p.id = s.plan_id where s.id = ?""", shopId);
-		int allowed = ((Number) plan.get("sms_per_month")).intValue();
-		LocalDate first = LocalDate.now(clock.withZone(ZoneId.of("Asia/Karachi"))).withDayOfMonth(1);
-		Integer used = jdbc.queryForObject("""
-				select count(*) from notification where channel = 'SMS' and status = 'SENT' and sent_at >= ?""",
-				Integer.class, java.sql.Timestamp.from(first.atStartOfDay(ZoneId.of("Asia/Karachi")).toInstant()));
-		return used == null || used < allowed;
 	}
 
 	/** POST {to, message} with the gateway token to the Android SMS gateway; without a gateway, the dev outbox. */

@@ -113,7 +113,7 @@ class QaSecurityIT extends IntegrationTest {
 	 */
 	@Test
 	void everyRoleIsRefusedEverywhereItHasNoPermission() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		shopAdmin.setModules(shop.id(), ALL_MODULES);
 		List<Rule> rules = rules();
 		assertThat(rules).hasSizeGreaterThan(200);
@@ -163,7 +163,7 @@ class QaSecurityIT extends IntegrationTest {
 	/** TC-ACC-02 for the Stage 4b modules: a user limited to one branch never sees another branch's documents. */
 	@Test
 	void branchLimitedUserSeesOnlyTheirBranchInTheNewModules() throws Exception {
-		TestShop shop = newShop("electronics", "enterprise");
+		TestShop shop = newShop("electronics");
 		shopAdmin.setModules(shop.id(), ALL_MODULES);
 		Trading t = new Trading(shop.owner());
 		long main = t.branch(0);
@@ -263,7 +263,7 @@ class QaSecurityIT extends IntegrationTest {
 	/** SECURITY.md §2 "Transport and browser": API answers carry the security headers and no stack traces. */
 	@Test
 	void securityHeadersAndNoInternalsInErrors() throws Exception {
-		TestShop shop = newShop("general", "starter");
+		TestShop shop = newShop("general");
 		shop.owner().get("/api/v1/shop/context").andExpect(status().isOk())
 			.andExpect(header().string("X-Content-Type-Options", "nosniff"))
 			.andExpect(header().string("X-Frame-Options", "DENY"))
@@ -279,7 +279,7 @@ class QaSecurityIT extends IntegrationTest {
 	/** A report cannot be asked for millions of rows. */
 	@Test
 	void reportLimitsAreCapped() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		var report = shop.owner().get("/api/v1/reports").andReturn().getResponse().getContentAsString();
 		assertThat(report).contains("key");
 		List<String> keys = Trading.read(shop.owner().get("/api/v1/reports"), "$[*].key");
@@ -292,7 +292,7 @@ class QaSecurityIT extends IntegrationTest {
 	/** TC-GAR-01: a design with 4 sizes × 3 colours makes 12 variants, each with its own barcode. */
 	@Test
 	void variantGridMakesTwelveVariantsWithTheirOwnBarcodes() throws Exception {
-		TestShop shop = newShop("garments", "enterprise");
+		TestShop shop = newShop("garments");
 		Trading t = new Trading(shop.owner());
 		long design = t.product("Kurta", "2500", "0");
 		shop.owner().post("/api/v1/products/" + design + "/variants",
@@ -309,7 +309,7 @@ class QaSecurityIT extends IntegrationTest {
 	/** TC-MED-04 and TC-MED-05: formula search finds alternatives; near-expiry lists the 45-day batch. */
 	@Test
 	void formulaSearchAndNearExpiry() throws Exception {
-		TestShop shop = newShop("medical", "enterprise");
+		TestShop shop = newShop("medical");
 		Trading t = new Trading(shop.owner());
 		long branch = t.defaultBranch();
 		long supplier = t.supplier("Pharma");
@@ -331,7 +331,7 @@ class QaSecurityIT extends IntegrationTest {
 	/** TC-SUP-03: three tills each keep their own cash at shift close. */
 	@Test
 	void eachTillKeepsItsOwnCash() throws Exception {
-		TestShop shop = newShop("super_store", "enterprise");
+		TestShop shop = newShop("super_store");
 		Trading t = new Trading(shop.owner());
 		long branch = t.defaultBranch();
 		long item = t.product("Milk", "200", "0", "SERVICE", null);
@@ -360,7 +360,7 @@ class QaSecurityIT extends IntegrationTest {
 	/** TC-CUS-03: the statement's opening, lines and closing match the ledger. */
 	@Test
 	void statementMatchesTheLedger() throws Exception {
-		TestShop shop = newShop("hardware", "enterprise");
+		TestShop shop = newShop("hardware");
 		Trading t = new Trading(shop.owner());
 		long session = t.openTill(t.defaultBranch(), "5000");
 		long item = t.product("Pipe", "500", "0", "SERVICE", null);

@@ -56,12 +56,12 @@ public class LocalDevApplication {
 				values (?, 'Local Super Admin', 'SUPER_ADMIN', ?, ?) on conflict do nothing""", ADMIN_EMAIL,
 				encoder.encode(ADMIN_PASSWORD), ADMIN_TOTP_SECRET);
 		String hash = encoder.encode(DEMO_PASSWORD);
-		seedShop(shops, seeder, db, "demo-mobile", "Ali Mobiles (Demo)", "mobile", "business", hash);
-		seedShop(shops, seeder, db, "demo-mart", "City Mart (Demo)", "super_store", "enterprise", hash);
-		seedShop(shops, seeder, db, "demo-pharmacy", "Shifa Pharmacy (Demo)", "medical", "business", hash);
-		seedShop(shops, seeder, db, "demo-electronics", "Star Electronics (Demo)", "electronics", "enterprise", hash);
-		seedShop(shops, seeder, db, "demo-hardware", "Build Mart Hardware (Demo)", "hardware", "enterprise", hash);
-		seedShop(shops, seeder, db, "demo-fastfood", "Burger Point (Demo)", "fast_food", "enterprise", hash);
+		seedShop(shops, seeder, db, "demo-mobile", "Ali Mobiles (Demo)", "mobile", hash);
+		seedShop(shops, seeder, db, "demo-mart", "City Mart (Demo)", "super_store", hash);
+		seedShop(shops, seeder, db, "demo-pharmacy", "Shifa Pharmacy (Demo)", "medical", hash);
+		seedShop(shops, seeder, db, "demo-electronics", "Star Electronics (Demo)", "electronics", hash);
+		seedShop(shops, seeder, db, "demo-hardware", "Build Mart Hardware (Demo)", "hardware", hash);
+		seedShop(shops, seeder, db, "demo-fastfood", "Burger Point (Demo)", "fast_food", hash);
 		System.out.println("""
 
 				  Local API ready on http://localhost:8080   (OpenAPI: http://localhost:8080/v3/api-docs)
@@ -72,12 +72,12 @@ public class LocalDevApplication {
 	}
 
 	private static void seedShop(ShopAdminService shops, DemoSeeder seeder, JdbcTemplate db, String code, String name,
-			String type, String plan, String passwordHash) {
+			String type, String passwordHash) {
 		if (db.queryForObject("select count(*) from shop where code = ?", Long.class, code) > 0) {
 			return;
 		}
 		var created = shops.create(new NewShop(code, name, "Lahore", "Main Boulevard, Gulberg", "0300-1234567", null,
-				null, type, null, null, plan, "MONTH", null, null, null, 14, null, List.of("Main shop", "Godown"), "NONE",
+				null, type, null, null, "MONTH", "2500", null, null, 14, null, List.of("Main shop", "Godown"), "NONE",
 				null, "BOTH", true, "Demo Owner", "owner", "owner@" + code + ".local.test", null, null));
 		// Demo shortcut: a known password instead of the setup link.
 		db.update("update app_user set password_hash = ?, must_change_password = false where id = ?", passwordHash,

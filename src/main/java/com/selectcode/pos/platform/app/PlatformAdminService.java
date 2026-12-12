@@ -24,7 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Platform overview (PLT-04), shop types and plans (PLT-19, BIL-01), platform users (PLT-23), platform settings
+ * Platform overview (PLT-04), shop types (PLT-19, BIL-01), platform users (PLT-23), platform settings
  * (PLT-24) and the platform audit log (PLT-27).
  */
 @Service
@@ -43,11 +43,6 @@ public class PlatformAdminService {
 
 	public record ShopTypeView(long id, String key, String name, String description, String icon,
 			List<String> defaultModules, List<String> offeredModules, String template, int sortOrder, boolean active) {
-	}
-
-	public record PlanView(long id, String key, String name, String priceMonth, String priceYear, String setupFee,
-			Integer maxUsers, Integer maxBranches, Integer maxProducts, Integer maxTills, int smsPerMonth, int storageMb,
-			boolean phase1ModulesOnly, boolean customDomain, boolean active) {
 	}
 
 	public record PlatformUserView(long id, String email, String name, String role, String status, boolean totpEnrolled,
@@ -131,7 +126,7 @@ public class PlatformAdminService {
 				Amounts.text((BigDecimal) overdue.get("amount")), expiring, newShops == null ? 0 : newShops);
 	}
 
-	// ------------------------------------------------------------------ types and plans
+	// ------------------------------------------------------------------ types
 
 	@Transactional(readOnly = true)
 	public List<ShopTypeView> shopTypes() {
@@ -139,17 +134,6 @@ public class PlatformAdminService {
 				rs.getString("type_key"), rs.getString("name"), rs.getString("description"), rs.getString("icon"),
 				list(rs.getArray("default_modules")), list(rs.getArray("offered_modules")), rs.getString("template"),
 				rs.getInt("sort_order"), rs.getBoolean("active")));
-	}
-
-	@Transactional(readOnly = true)
-	public List<PlanView> plans() {
-		return jdbc.query("select * from plan order by sort_order", (rs, i) -> new PlanView(rs.getLong("id"),
-				rs.getString("plan_key"), rs.getString("name"), Amounts.text(rs.getBigDecimal("price_month")),
-				Amounts.text(rs.getBigDecimal("price_year")), Amounts.text(rs.getBigDecimal("setup_fee")),
-				(Integer) rs.getObject("max_users"), (Integer) rs.getObject("max_branches"),
-				(Integer) rs.getObject("max_products"), (Integer) rs.getObject("max_tills"), rs.getInt("sms_per_month"),
-				rs.getInt("storage_mb"), rs.getBoolean("phase1_modules_only"), rs.getBoolean("custom_domain"),
-				rs.getBoolean("active")));
 	}
 
 	// ------------------------------------------------------------------ platform users

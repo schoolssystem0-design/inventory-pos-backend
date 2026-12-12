@@ -21,7 +21,7 @@ class StockPurchasingIT extends IntegrationTest {
 
 	@Test
 	void averageCostMovesOnEachReceiptAndHistoryShowsBalances() throws Exception {
-		TestShop shop = newShop("super_store", "enterprise");
+		TestShop shop = newShop("super_store");
 		Trading t = new Trading(shop.owner());
 		long branch = t.defaultBranch();
 		long supplier = t.supplier("Hilal Foods");
@@ -45,7 +45,7 @@ class StockPurchasingIT extends IntegrationTest {
 
 	@Test
 	void purchaseOrderWithBonusReceivedShortThenClosed() throws Exception {
-		TestShop shop = newShop("medical", "enterprise");
+		TestShop shop = newShop("medical");
 		ApiClient owner = shop.owner();
 		Trading t = new Trading(owner);
 		long branch = t.defaultBranch();
@@ -80,7 +80,7 @@ class StockPurchasingIT extends IntegrationTest {
 
 	@Test
 	void sameIdempotencyKeyReceivesOnce() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		Trading t = new Trading(shop.owner());
 		long branch = t.defaultBranch();
 		long supplier = t.supplier("Wholesaler");
@@ -99,7 +99,7 @@ class StockPurchasingIT extends IntegrationTest {
 
 	@Test
 	void cartonsReceivedAndCoilsInMetres() throws Exception {
-		TestShop shop = newShop("super_store", "enterprise");
+		TestShop shop = newShop("super_store");
 		ApiClient owner = shop.owner();
 		Trading t = new Trading(owner);
 		long branch = t.defaultBranch();
@@ -133,7 +133,7 @@ class StockPurchasingIT extends IntegrationTest {
 
 	@Test
 	void openingStockIsNotAPurchaseAndSetsCost() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		Trading t = new Trading(shop.owner());
 		long branch = t.defaultBranch();
 		long product = t.product("Kettle", "3500", "0");
@@ -151,7 +151,7 @@ class StockPurchasingIT extends IntegrationTest {
 
 	@Test
 	void writeOffAboveLimitNeedsManagerPin() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		Trading t = new Trading(shop.owner());
 		long branch = t.defaultBranch();
 		long supplier = t.supplier("S");
@@ -190,7 +190,7 @@ class StockPurchasingIT extends IntegrationTest {
 
 	@Test
 	void transferIsInTransitUntilReceived() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		ApiClient owner = shop.owner();
 		Trading t = new Trading(owner);
 		long main = t.branch(0);
@@ -216,7 +216,7 @@ class StockPurchasingIT extends IntegrationTest {
 
 	@Test
 	void countAccountsForMovementsDuringTheCount() throws Exception {
-		TestShop shop = newShop("cosmetics", "enterprise");
+		TestShop shop = newShop("cosmetics");
 		ApiClient owner = shop.owner();
 		Trading t = new Trading(owner);
 		long branch = t.defaultBranch();
@@ -246,7 +246,7 @@ class StockPurchasingIT extends IntegrationTest {
 
 	@Test
 	void imeiPurchaseRefusesDuplicatesAndSearchShowsSupplier() throws Exception {
-		TestShop shop = newShop("mobile", "enterprise");
+		TestShop shop = newShop("mobile");
 		ApiClient owner = shop.owner();
 		Trading t = new Trading(owner);
 		long branch = t.defaultBranch();
@@ -273,7 +273,7 @@ class StockPurchasingIT extends IntegrationTest {
 
 	@Test
 	void purchaseReturnOfExpiredBatchAndPaymentsOldestFirst() throws Exception {
-		TestShop shop = newShop("medical", "enterprise");
+		TestShop shop = newShop("medical");
 		ApiClient owner = shop.owner();
 		Trading t = new Trading(owner);
 		long branch = t.defaultBranch();
@@ -312,7 +312,7 @@ class StockPurchasingIT extends IntegrationTest {
 
 	@Test
 	void reorderSuggestsAndMakesOnePoPerSupplier() throws Exception {
-		TestShop shop = newShop("super_store", "enterprise");
+		TestShop shop = newShop("super_store");
 		ApiClient owner = shop.owner();
 		Trading t = new Trading(owner);
 		long branch = t.defaultBranch();

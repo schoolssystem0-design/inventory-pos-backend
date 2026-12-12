@@ -30,7 +30,7 @@ class RandomDocumentsIT extends IntegrationTest {
 
 	@Test
 	void stockAndBalancesStayExactAfterRandomDocuments() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		shopAdmin.setModules(shop.id(), Map.of("serials", true, "batches", true));
 		ApiClient api = shop.owner();
 		Trading t = new Trading(api);

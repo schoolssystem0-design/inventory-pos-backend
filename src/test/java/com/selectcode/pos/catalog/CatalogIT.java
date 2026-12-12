@@ -21,7 +21,7 @@ class CatalogIT extends IntegrationTest {
 
 	@Test
 	void productsGetAutomaticSkusUniqueBarcodesAndAreFoundByAnyCode() throws Exception {
-		TestShop shop = newShop("super_store", "enterprise");
+		TestShop shop = newShop("super_store");
 		ApiClient o = shop.owner();
 		int piece = unit(o, "piece");
 		int carton = unit(o, "carton");
@@ -71,7 +71,7 @@ class CatalogIT extends IntegrationTest {
 
 	@Test
 	void priceChangesAreRecordedAndStaleEditsRefused() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		ApiClient o = shop.owner();
 		var created = o.post("/api/v1/products", "{\"name\":\"Pen\",\"price\":\"50\",\"costPrice\":\"30\",\"unitId\":"
 				+ unit(o, "piece") + "}").andExpect(status().isCreated());
@@ -91,7 +91,7 @@ class CatalogIT extends IntegrationTest {
 
 	@Test
 	void deactivatedProductsLeaveListsButKeepHistory() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		ApiClient o = shop.owner();
 		Integer id = json(o.post("/api/v1/products", "{\"name\":\"Old biscuit\",\"price\":\"20\",\"unitId\":"
 				+ unit(o, "piece") + "}"), "$.id");
@@ -104,7 +104,7 @@ class CatalogIT extends IntegrationTest {
 
 	@Test
 	void moduleFieldsAreSavedOnlyWhenTheModuleIsOn() throws Exception {
-		TestShop medical = newShop("medical", "enterprise");
+		TestShop medical = newShop("medical");
 		ApiClient m = medical.owner();
 		var med = m.post("/api/v1/products", """
 				{"name":"Panadol 500mg","price":"40","unitId":%d,"kind":"BATCH",
@@ -118,7 +118,7 @@ class CatalogIT extends IntegrationTest {
 				{"name":"Bad","price":"1","unitId":%d,"pharma":{"schedule":"MAYBE"}}""".formatted(unit(m, "strip")))
 			.andExpect(status().isBadRequest());
 
-		TestShop autoParts = newShop("auto_parts", "enterprise");
+		TestShop autoParts = newShop("auto_parts");
 		ApiClient a = autoParts.owner();
 		a.post("/api/v1/products", """
 				{"name":"Brake pad","price":"1200","unitId":%d,"part":{"oemNumber":"04465-0K240","alternateNumbers":["D2210"]}}"""
@@ -135,7 +135,7 @@ class CatalogIT extends IntegrationTest {
 
 	@Test
 	void bulkPricePreviewThenApplyWithRounding() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		ApiClient o = shop.owner();
 		Integer brand = json(o.post("/api/v1/brands", "{\"name\":\"Nestle\"}"), "$.id");
 		int piece = unit(o, "piece");
@@ -157,7 +157,7 @@ class CatalogIT extends IntegrationTest {
 
 	@Test
 	void importDryRunListsProblemsThenCommitSavesEverything() throws Exception {
-		TestShop shop = newShop("medical", "enterprise");
+		TestShop shop = newShop("medical");
 		ApiClient o = shop.owner();
 		byte[] template = o.get("/api/v1/products/import/template").andExpect(status().isOk()).andReturn().getResponse()
 			.getContentAsByteArray();
@@ -212,17 +212,8 @@ class CatalogIT extends IntegrationTest {
 	}
 
 	@Test
-	void importRespectsThePlanLimitAndPlatformCanImportForAClient() throws Exception {
-		TestShop shop = newShop("general", "starter");
-		TestDatabase.superuser().update("update plan set max_products = 2 where plan_key = 'starter'");
-		try {
-			byte[] three = xlsx(List.of(List.of("Name", "Price"), List.of("A", "1"), List.of("B", "1"), List.of("C", "1")));
-			var dry = shop.owner().uploadWith("/api/v1/products/import", "p.xlsx", three, "dryRun", "true").andExpect(status().isOk());
-			assertThat((List<String>) json(dry, "$.errors[*].message")).anySatisfy(m -> assertThat(m).contains("plan allows 2"));
-		}
-		finally {
-			TestDatabase.superuser().update("update plan set max_products = 3000 where plan_key = 'starter'");
-		}
+	void platformCanImportForAClient() throws Exception {
+		TestShop shop = newShop("general");
 		ApiClient onboarding = platformUser("ONBOARDING");
 		byte[] file = xlsx(List.of(List.of("Name", "Price", "Cost price"), List.of("Client item", "99", "70")));
 		var imported = onboarding.uploadWith("/api/v1/platform/shops/" + shop.id() + "/import/products", "p.xlsx", file,
@@ -233,7 +224,7 @@ class CatalogIT extends IntegrationTest {
 
 	@Test
 	void labelsUseTheRightBarcodeFormat() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		ApiClient o = shop.owner();
 		int piece = unit(o, "piece");
 		Integer ean = json(o.post("/api/v1/products", "{\"name\":\"Soap\",\"price\":\"90\",\"unitId\":" + piece
@@ -254,7 +245,7 @@ class CatalogIT extends IntegrationTest {
 
 	@Test
 	void categoriesFormATreeWithoutCyclesAndFilterProducts() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		ApiClient o = shop.owner();
 		Integer dairy = json(o.post("/api/v1/categories", "{\"name\":\"Dairy\"}").andExpect(status().isCreated()), "$.id");
 		Integer milk = json(o.post("/api/v1/categories", "{\"name\":\"Milk\",\"parentId\":" + dairy + "}"), "$.id");

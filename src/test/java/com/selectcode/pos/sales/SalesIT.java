@@ -22,7 +22,7 @@ class SalesIT extends IntegrationTest {
 	}
 
 	Setup setup(String type) throws Exception {
-		TestShop shop = newShop(type, "enterprise");
+		TestShop shop = newShop(type);
 		Trading t = new Trading(shop.owner());
 		long branch = t.defaultBranch();
 		long session = t.openTill(branch, "5000");

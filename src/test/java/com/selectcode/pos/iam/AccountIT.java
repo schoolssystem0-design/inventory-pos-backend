@@ -27,7 +27,7 @@ class AccountIT extends IntegrationTest {
 
 	@Test
 	void wrongPasswordsLockTheAccountAndEverythingIsInLoginHistory() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		createUser(shop, "CASHIER", "ahmed");
 		ApiClient c = client();
 		for (int i = 0; i < 5; i++) {
@@ -59,7 +59,7 @@ class AccountIT extends IntegrationTest {
 
 	@Test
 	void passwordResetByEmailLink() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		outbox.clear();
 		client().post("/api/v1/auth/password-reset/request", "{\"shopCode\":\"" + shop.code() + "\",\"username\":\"owner\"}")
 			.andExpect(status().isAccepted());
@@ -78,7 +78,7 @@ class AccountIT extends IntegrationTest {
 
 	@Test
 	void passwordRulesAreEnforced() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		shop.owner().post("/api/v1/auth/change-password", "{\"currentPassword\":\"wrong\",\"newPassword\":\"Good-Pass-1234\"}")
 			.andExpect(status().isBadRequest());
 		var common = shop.owner().post("/api/v1/auth/change-password",
@@ -90,7 +90,7 @@ class AccountIT extends IntegrationTest {
 
 	@Test
 	void authenticatorAppCanBeTurnedOnAndIsThenRequired() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		String secret = json(shop.owner().post("/api/v1/auth/totp/start").andExpect(status().isOk()), "$.secret");
 		shop.owner().post("/api/v1/auth/totp/confirm", "{\"code\":\"000000\"}").andExpect(status().isBadRequest());
 		shop.owner().post("/api/v1/auth/totp/confirm", "{\"code\":\"" + Totp.codeAt(secret, Instant.now()) + "\"}")
@@ -107,7 +107,7 @@ class AccountIT extends IntegrationTest {
 
 	@Test
 	void usersRolesAndBranchLimits() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		ApiClient o = shop.owner();
 		List<Integer> branches = json(o.get("/api/v1/branches"), "$[*].id");
 		var roles = o.get("/api/v1/roles").andExpect(status().isOk());
@@ -158,7 +158,7 @@ class AccountIT extends IntegrationTest {
 
 	@Test
 	void setupLinkForNewUserByEmail() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		Long roleId = TestDatabase.superuser().queryForObject("select id from role where shop_id = ? and system_key = 'ACCOUNTANT'",
 				Long.class, shop.id());
 		outbox.clear();
@@ -179,7 +179,7 @@ class AccountIT extends IntegrationTest {
 
 	@Test
 	void pinApprovalChecksPinPermissionAndLocks() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		ApiClient manager = userWithRole(shop, "MANAGER", "manager1");
 		manager.post("/api/v1/auth/pin", "{\"password\":\"wrong\",\"pin\":\"4821\"}").andExpect(status().isBadRequest());
 		manager.post("/api/v1/auth/pin", "{\"password\":\"" + PASSWORD + "\",\"pin\":\"1111\"}").andExpect(status().isBadRequest());
@@ -201,7 +201,7 @@ class AccountIT extends IntegrationTest {
 
 	@Test
 	void sessionTimeoutComesFromShopSettings() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		shop.owner().patch("/api/v1/settings", "{\"sessionIdleMinutes\":25}").andExpect(status().isOk());
 		var login = client().login(shop.code(), "owner", PASSWORD).andExpect(status().isOk());
 		assertThat((Integer) json(login, "$.idleMinutes")).isEqualTo(25);
@@ -219,7 +219,7 @@ class AccountIT extends IntegrationTest {
 
 	@org.junit.jupiter.api.Test
 	void lockScreenUnlocksWithOwnPinAndLocksAfterFiveWrong() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		var owner = shop.owner();
 		owner.post("/api/v1/auth/unlock", "{\"pin\":\"1234\"}")
 			.andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isUnprocessableContent());

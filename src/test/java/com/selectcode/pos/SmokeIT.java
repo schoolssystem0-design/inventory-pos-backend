@@ -11,7 +11,7 @@ class SmokeIT extends IntegrationTest {
 
 	@Test
 	void ownerSignsInAndLoadsContext() throws Exception {
-		TestShop shop = newShop("medical", "business");
+		TestShop shop = newShop("medical");
 		var context = shop.owner().get("/api/v1/shop/context").andExpect(status().isOk());
 		assertThat((String) json(context, "$.shop.code")).isEqualTo(shop.code());
 		assertThat((String) json(context, "$.shop.typeKey")).isEqualTo("medical");

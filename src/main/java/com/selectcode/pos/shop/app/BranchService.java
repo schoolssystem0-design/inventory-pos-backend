@@ -1,7 +1,6 @@
 package com.selectcode.pos.shop.app;
 
 import com.selectcode.pos.shared.audit.AuditService;
-import com.selectcode.pos.shared.features.PlanLimits;
 import com.selectcode.pos.shared.web.ApiException;
 import com.selectcode.pos.shop.domain.Branch;
 import com.selectcode.pos.shop.domain.Till;
@@ -40,16 +39,13 @@ public class BranchService {
 
 	private final TillRepository tills;
 
-	private final PlanLimits limits;
-
 	private final AuditService audit;
 
 	private final Clock clock;
 
-	BranchService(BranchRepository branches, TillRepository tills, PlanLimits limits, AuditService audit, Clock clock) {
+	BranchService(BranchRepository branches, TillRepository tills, AuditService audit, Clock clock) {
 		this.branches = branches;
 		this.tills = tills;
-		this.limits = limits;
 		this.audit = audit;
 		this.clock = clock;
 	}
@@ -61,7 +57,6 @@ public class BranchService {
 
 	@Transactional
 	public BranchView create(BranchInput input) {
-		limits.check(PlanLimits.Limit.BRANCHES, branches.countByActiveTrue(), 1);
 		String name = name(input.name());
 		String code = code(input.code(), branches.count() + 1);
 		ensureUnique(name, code, -1);
@@ -69,7 +64,6 @@ public class BranchService {
 		branch.update(name, code, kind(input.kind()), trim(input.address(), 500), trim(input.phone(), 30), clock.instant());
 		branch = branches.save(branch);
 		if (branch.getKind() == Branch.Kind.SHOP) {
-			limitTills(1);
 			tills.save(new Till(branch.getId(), "Till 1"));
 		}
 		audit.record("BRANCH_CREATED", "branch", branch.getId(), null, Map.of("name", name, "code", code));
@@ -97,8 +91,7 @@ public class BranchService {
 			throw ApiException.rule("default_branch", "Make another branch the main branch first");
 		}
 		if (active && !branch.isActive()) {
-			limits.check(PlanLimits.Limit.BRANCHES, branches.countByActiveTrue(), 1);
-		}
+			}
 		branch.setActive(active, clock.instant());
 		audit.record(active ? "BRANCH_ACTIVATED" : "BRANCH_DEACTIVATED", "branch", id, null, null);
 		return BranchView.of(branch);
@@ -127,7 +120,6 @@ public class BranchService {
 	@Transactional
 	public TillView createTill(long branchId, String name) {
 		find(branchId);
-		limitTills(1);
 		String clean = name(name);
 		if (tills.countSameName(branchId, clean, -1) > 0) {
 			throw ApiException.conflict("duplicate_name", "This branch already has a till with that name");
@@ -149,16 +141,11 @@ public class BranchService {
 		}
 		if (active != null && active != till.isActive()) {
 			if (active) {
-				limitTills(1);
-			}
+				}
 			till.setActive(active);
 		}
 		audit.record("TILL_UPDATED", "till", id, null, Map.of("name", till.getName(), "active", till.isActive()));
 		return TillView.of(till);
-	}
-
-	private void limitTills(int adding) {
-		limits.check(PlanLimits.Limit.TILLS, tills.countByActiveTrue(), adding);
 	}
 
 	private Branch find(long id) {

@@ -10,7 +10,6 @@ import com.selectcode.pos.iam.infra.RoleRepository;
 import com.selectcode.pos.iam.infra.SessionRevoker;
 import com.selectcode.pos.shared.audit.AuditService;
 import com.selectcode.pos.shared.features.ModuleKey;
-import com.selectcode.pos.shared.features.PlanLimits;
 import com.selectcode.pos.shared.messaging.MessageSender;
 import com.selectcode.pos.shared.messaging.OutgoingMessage;
 import com.selectcode.pos.shared.security.ActorType;
@@ -79,8 +78,6 @@ public class UserAdminService {
 
 	private final JdbcTemplate jdbc;
 
-	private final PlanLimits limits;
-
 	private final MessageSender messages;
 
 	private final AccountService accounts;
@@ -92,7 +89,7 @@ public class UserAdminService {
 	private final Clock clock;
 
 	UserAdminService(AppUserRepository users, RoleRepository roles, PasswordTokens tokens, PasswordEncoder encoder,
-			SessionRevoker sessions, JdbcTemplate jdbc, PlanLimits limits, MessageSender messages,
+			SessionRevoker sessions, JdbcTemplate jdbc, MessageSender messages,
 			AccountService accounts, ShopLookup shops, AuditService audit, Clock clock) {
 		this.users = users;
 		this.roles = roles;
@@ -100,7 +97,6 @@ public class UserAdminService {
 		this.encoder = encoder;
 		this.sessions = sessions;
 		this.jdbc = jdbc;
-		this.limits = limits;
 		this.messages = messages;
 		this.accounts = accounts;
 		this.shops = shops;
@@ -141,7 +137,6 @@ public class UserAdminService {
 
 	@Transactional
 	public UserCreated create(UserInput in) {
-		limits.check(PlanLimits.Limit.USERS, users.countByStatus(AppUser.Status.ACTIVE), 1);
 		String username = username(in.username());
 		if (users.findByUsernameIgnoreCase(username).isPresent()) {
 			throw ApiException.conflict("duplicate_username", "Username " + username + " is already taken");
@@ -216,8 +211,7 @@ public class UserAdminService {
 					"The owner cannot be deactivated; " + com.selectcode.pos.shared.Brand.support() + " can change the owner");
 		}
 		if (active && user.getStatus() == AppUser.Status.INACTIVE) {
-			limits.check(PlanLimits.Limit.USERS, users.countByStatus(AppUser.Status.ACTIVE), 1);
-		}
+			}
 		if (CurrentActor.type() == ActorType.USER && CurrentActor.id() != null && CurrentActor.id() == id) {
 			throw ApiException.rule("self", "You cannot deactivate yourself");
 		}

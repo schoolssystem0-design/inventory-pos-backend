@@ -39,7 +39,7 @@ class PlatformIT extends IntegrationTest {
 
 	@Test
 	void shopUsersCannotUseThePortalAndPlatformUsersCannotUseShopApisOutsideSupport() throws Exception {
-		TestShop shop = newShop("general", "starter");
+		TestShop shop = newShop("general");
 		shop.owner().get("/api/v1/platform/shops").andExpect(status().isForbidden());
 		ApiClient admin = platformUser("SUPER_ADMIN");
 		var noShop = admin.get("/api/v1/products").andExpect(status().isForbidden());
@@ -65,13 +65,13 @@ class PlatformIT extends IntegrationTest {
 			String code = unique("c");
 			outbox.clear();
 			var created = admin.post("/api/v1/platform/shops", """
-					{"code":"%s","name":"%s shop","city":"Karachi","typeKey":"%s","planKey":"business","cycle":"YEAR",
+					{"code":"%s","name":"%s shop","city":"Karachi","typeKey":"%s","price":"5500","cycle":"YEAR",
 					 "trialDays":14,"branches":["Main","Godown","Branch 2"],"taxMode":"EXCLUSIVE","taxRate":"18",
 					 "receiptLanguage":"BOTH","ownerName":"Ali","ownerUsername":"ali","ownerEmail":"ali@%s.test"}"""
 				.formatted(code, type, type, code)).andExpect(status().isCreated());
 			long id = ((Number) json(created, "$.shopId")).longValue();
 			assertThat((String) json(created, "$.status")).isEqualTo("TRIAL");
-			assertThat((String) json(created, "$.ownerSetup.link")).startsWith("http://" + code + ".pos.test/setup?token=");
+			assertThat((String) json(created, "$.ownerSetup.link")).startsWith("http://pos.test/s/" + code + "/setup?token=");
 			assertThat((Boolean) json(created, "$.ownerSetup.emailed")).isTrue();
 			assertThat(outbox.entries()).anySatisfy(e -> assertThat(e.message().recipient()).isEqualTo("ali@" + code + ".test"));
 
@@ -83,7 +83,7 @@ class PlatformIT extends IntegrationTest {
 			var profile = admin.get("/api/v1/platform/shops/" + id).andExpect(status().isOk());
 			assertThat((Integer) json(profile, "$.usage.branches")).isEqualTo(3);
 			assertThat((Integer) json(profile, "$.usage.tills")).isEqualTo(2);
-			assertThat((String) json(profile, "$.subscription.price")).isEqualTo("55000.00");
+			assertThat((String) json(profile, "$.subscription.price")).isEqualTo("5500.00");
 			assertThat((String) json(profile, "$.owner.username")).isEqualTo("ali");
 			Long categories = TestDatabase.superuser().queryForObject("select count(*) from category where shop_id = ?",
 					Long.class, id);
@@ -111,7 +111,7 @@ class PlatformIT extends IntegrationTest {
 		ApiClient admin = platformUser("SUPER_ADMIN");
 		String code = unique("o");
 		var created = admin.post("/api/v1/platform/shops", """
-				{"code":"%s","name":"Owner test","typeKey":"mobile","planKey":"starter","ownerName":"Sara",
+				{"code":"%s","name":"Owner test","typeKey":"mobile","price":"2500","ownerName":"Sara",
 				 "ownerUsername":"sara"}""".formatted(code)).andExpect(status().isCreated());
 		String link = json(created, "$.ownerSetup.link");
 		String token = link.substring(link.indexOf("token=") + 6);
@@ -134,7 +134,7 @@ class PlatformIT extends IntegrationTest {
 	@Test
 	void shopCodesAreCheckedAndSuggested() throws Exception {
 		ApiClient admin = platformUser("ONBOARDING");
-		TestShop existing = newShop("general", "starter");
+		TestShop existing = newShop("general");
 		var check = admin.get("/api/v1/platform/shops/code-check?code=" + existing.code() + "&name=Ali Mobiles")
 			.andExpect(status().isOk());
 		assertThat((Boolean) json(check, "$.available")).isFalse();
@@ -142,37 +142,19 @@ class PlatformIT extends IntegrationTest {
 		assertThat((Boolean) json(admin.get("/api/v1/platform/shops/code-check?code=admin"), "$.available")).isFalse();
 		assertThat((Boolean) json(admin.get("/api/v1/platform/shops/code-check?code=Bad_Code"), "$.available")).isFalse();
 		var taken = admin.post("/api/v1/platform/shops", """
-				{"code":"%s","name":"Dup","typeKey":"general","planKey":"starter","ownerName":"X"}"""
+				{"code":"%s","name":"Dup","typeKey":"general","price":"2500","ownerName":"X"}"""
 			.formatted(existing.code())).andExpect(status().isConflict());
 		assertThat((String) json(taken, "$.code")).isEqualTo("code_taken");
 		admin.post("/api/v1/platform/shops", """
-				{"code":"%s","name":"Bad type","typeKey":"bakery-x","planKey":"starter","ownerName":"X"}"""
+				{"code":"%s","name":"Bad type","typeKey":"bakery-x","price":"2500","ownerName":"X"}"""
 			.formatted(unique("b"))).andExpect(status().isBadRequest());
-	}
-
-	@Test
-	void starterPlanKeepsOnlyFirstReleaseModulesAndLimitsUsers() throws Exception {
-		TestShop shop = newShop("mobile", "starter");
-		List<String> modules = json(shop.owner().get("/api/v1/shop/context"), "$.modules[*].key");
-		assertThat(modules).contains("serials", "used_buyback", "warranty").doesNotContain("repairs");
-		// Starter allows 2 users: the owner and one more.
-		long roleId = TestDatabase.superuser().queryForObject(
-				"select id from role where shop_id = ? and system_key = 'CASHIER'", Long.class, shop.id());
-		shop.owner().post("/api/v1/users", """
-				{"username":"cashier1","displayName":"C1","roleId":%d}""".formatted(roleId)).andExpect(status().isCreated());
-		var limit = shop.owner().post("/api/v1/users", """
-				{"username":"cashier2","displayName":"C2","roleId":%d}""".formatted(roleId)).andExpect(status().isPaymentRequired());
-		assertThat((String) json(limit, "$.code")).isEqualTo("plan_limit");
-		assertThat((String) json(limit, "$.limit")).isEqualTo("users");
-		// Starter allows 1 branch; the test shop already has two (creation is not limited), so no more.
-		shop.owner().post("/api/v1/branches", "{\"name\":\"Third\"}").andExpect(status().isPaymentRequired());
 	}
 
 	// ------------------------------------------------------------------ managing shops
 
 	@Test
 	void modulesCanBeSwitchedAndTheApiFollows() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		ApiClient admin = platformUser("SUPER_ADMIN");
 		Integer unitId = json(shop.owner().get("/api/v1/units"), "$[0].id");
 		String body = "{\"name\":\"Para\",\"price\":\"10\",\"unitId\":" + unitId + ",\"pharma\":{\"formula\":\"Paracetamol\"}}";
@@ -195,7 +177,7 @@ class PlatformIT extends IntegrationTest {
 
 	@Test
 	void ownerMaySwitchOfferedModulesButNotLockedOnes() throws Exception {
-		TestShop shop = newShop("general", "business");
+		TestShop shop = newShop("general");
 		shop.owner().put("/api/v1/modules/weighed", "{\"enabled\":true}").andExpect(status().isOk());
 		List<String> modules = json(shop.owner().get("/api/v1/shop/context"), "$.modules[*].key");
 		assertThat(modules).contains("weighed");
@@ -206,7 +188,7 @@ class PlatformIT extends IntegrationTest {
 
 	@Test
 	void suspendingSignsUsersOutAndBlocksSignInUntilReactivated() throws Exception {
-		TestShop shop = newShop("general", "business");
+		TestShop shop = newShop("general");
 		ApiClient admin = platformUser("SUPER_ADMIN");
 		admin.post("/api/v1/platform/shops/" + shop.id() + "/suspend", "{\"reason\":\"\"}").andExpect(status().isBadRequest());
 		admin.post("/api/v1/platform/shops/" + shop.id() + "/suspend", "{\"reason\":\"Not paid for 2 months\"}")
@@ -223,7 +205,7 @@ class PlatformIT extends IntegrationTest {
 
 	@Test
 	void readOnlyShopsMayViewButNotChange() throws Exception {
-		TestShop shop = newShop("general", "business");
+		TestShop shop = newShop("general");
 		TestDatabase.superuser().update("update shop set status = 'READ_ONLY' where id = ?", shop.id());
 		shop.owner().get("/api/v1/products").andExpect(status().isOk());
 		var blocked = shop.owner().post("/api/v1/brands", "{\"name\":\"X\"}").andExpect(status().isPaymentRequired());
@@ -238,7 +220,7 @@ class PlatformIT extends IntegrationTest {
 
 	@Test
 	void closingNeedsTheShopCodeAndKeepsDataFor90Days() throws Exception {
-		TestShop shop = newShop("general", "business");
+		TestShop shop = newShop("general");
 		ApiClient admin = platformUser("SUPER_ADMIN");
 		admin.post("/api/v1/platform/shops/" + shop.id() + "/close", "{\"confirmCode\":\"wrong\",\"reason\":\"Left\"}")
 			.andExpect(status().isBadRequest());
@@ -253,25 +235,20 @@ class PlatformIT extends IntegrationTest {
 	}
 
 	@Test
-	void subscriptionPlanChangesApplyModuleRules() throws Exception {
-		TestShop shop = newShop("mobile", "business");
+	void superAdminSetsTheShopsPriceAndModulesStayAsTheTypeGives() throws Exception {
+		TestShop shop = newShop("mobile");
 		ApiClient admin = platformUser("BILLING");
 		List<String> before = json(shop.owner().get("/api/v1/shop/context"), "$.modules[*].key");
 		assertThat(before).contains("repairs");
 		var profile = admin.patch("/api/v1/platform/shops/" + shop.id() + "/subscription",
-				"{\"planKey\":\"starter\",\"cycle\":\"MONTH\"}").andExpect(status().isOk());
-		assertThat((String) json(profile, "$.subscription.price")).isEqualTo("2500.00");
-		List<String> after = json(shop.owner().get("/api/v1/shop/context"), "$.modules[*].key");
-		assertThat(after).doesNotContain("repairs").contains("serials");
-		admin.patch("/api/v1/platform/shops/" + shop.id() + "/subscription", "{\"planKey\":\"business\"}")
-			.andExpect(status().isOk());
-		List<String> back = json(shop.owner().get("/api/v1/shop/context"), "$.modules[*].key");
-		assertThat(back).contains("repairs");
+				"{\"price\":\"4000\",\"cycle\":\"MONTH\"}").andExpect(status().isOk());
+		assertThat((String) json(profile, "$.subscription.price")).isEqualTo("4000.00");
+		assertThat((List<String>) json(shop.owner().get("/api/v1/shop/context"), "$.modules[*].key")).isEqualTo(before);
 	}
 
 	@Test
 	void platformCanListEditAndResetShopUsers() throws Exception {
-		TestShop shop = newShop("general", "business");
+		TestShop shop = newShop("general");
 		long cashier = createUser(shop, "CASHIER", "desk1");
 		ApiClient admin = platformUser("SUPER_ADMIN");
 		var list = admin.get("/api/v1/platform/shops/" + shop.id() + "/users").andExpect(status().isOk());
@@ -289,7 +266,7 @@ class PlatformIT extends IntegrationTest {
 
 	@Test
 	void ownerCanBeChanged() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		long manager = createUser(shop, "MANAGER", "newboss");
 		ApiClient admin = platformUser("SUPER_ADMIN");
 		admin.post("/api/v1/platform/shops/" + shop.id() + "/owner/change", "{\"userId\":" + manager + "}")
@@ -304,7 +281,7 @@ class PlatformIT extends IntegrationTest {
 
 	@Test
 	void supportSessionsAreReadOnlyUntilTheOwnerApproves() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		ApiClient support = platformUser("SUPPORT");
 		support.post("/api/v1/platform/support-session", "{\"shopId\":" + shop.id() + ",\"reason\":\"\"}")
 			.andExpect(status().isBadRequest());
@@ -335,18 +312,16 @@ class PlatformIT extends IntegrationTest {
 		support.get("/api/v1/products").andExpect(status().isForbidden());
 	}
 
-	// ------------------------------------------------------------------ overview, types, plans, users, settings, audit
+	// ------------------------------------------------------------------ overview, types, users, settings, audit
 
 	@Test
-	void overviewTypesPlansSettingsUsersAndAudit() throws Exception {
-		newShop("medical", "business");
+	void overviewTypesSettingsUsersAndAudit() throws Exception {
+		newShop("medical");
 		ApiClient admin = platformUser("SUPER_ADMIN");
 		var overview = admin.get("/api/v1/platform/overview").andExpect(status().isOk());
 		assertThat(((Number) json(overview, "$.totalShops")).longValue()).isPositive();
 		assertThat((List<?>) json(overview, "$.byType")).hasSize(11);
 		assertThat((List<?>) json(admin.get("/api/v1/platform/shop-types"), "$")).hasSize(11);
-		List<String> prices = json(admin.get("/api/v1/platform/plans"), "$[*].priceMonth");
-		assertThat(prices).containsExactly("2500.00", "5500.00", "12000.00");
 		assertThat((List<?>) json(admin.get("/api/v1/platform/shops?type=medical"), "$.items")).isNotEmpty();
 
 		admin.patch("/api/v1/platform/settings", "{\"trial_days\":\"7\"}").andExpect(status().isOk());

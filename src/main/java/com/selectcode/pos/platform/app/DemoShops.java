@@ -68,7 +68,7 @@ public class DemoShops {
 		}
 		String name = jdbc.queryForObject("select name from shop_type where type_key = ?", String.class, type);
 		ShopCreated created = shops.create(new NewShop(code, "Demo " + name, "Lahore", "Demo street", "0300-0000000",
-				null, null, type, null, null, "enterprise", "MONTH", null, null, null, 30, null,
+				null, null, type, null, null, "MONTH", "0", null, null, 30, null,
 				List.of("Main shop", "Godown"), "NONE", null, "BOTH", true, "Demo Owner", "owner", null, null,
 				"Demo shop, rebuilt every night"));
 		jdbc.update("update shop set is_demo = true where id = ?", created.shopId());

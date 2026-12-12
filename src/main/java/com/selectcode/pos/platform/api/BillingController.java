@@ -5,8 +5,6 @@ import com.selectcode.pos.platform.app.BillingService.InvoiceInput;
 import com.selectcode.pos.platform.app.BillingService.InvoiceView;
 import com.selectcode.pos.platform.app.BillingService.JobResult;
 import com.selectcode.pos.platform.app.BillingService.SubscriptionPaymentInput;
-import com.selectcode.pos.platform.app.BillingService.PlanChange;
-import com.selectcode.pos.platform.app.BillingService.PlanChangeResult;
 import com.selectcode.pos.platform.app.BillingService.StatusOverride;
 import com.selectcode.pos.platform.app.DemoShops;
 import com.selectcode.pos.platform.app.OnboardingService;
@@ -83,12 +81,6 @@ class BillingController {
 	@ResponseStatus(HttpStatus.CREATED)
 	InvoiceView pay(@PathVariable long id, @RequestBody SubscriptionPaymentInput in) {
 		return billing.recordPayment(id, in);
-	}
-
-	@PreAuthorize(BILLING)
-	@PostMapping("/platform/shops/{id}/plan-change")
-	PlanChangeResult changePlan(@PathVariable long id, @RequestBody PlanChange in) {
-		return billing.changePlan(id, in);
 	}
 
 	@PreAuthorize(PlatformAuthorities.HAS_SHOPS_MANAGE)

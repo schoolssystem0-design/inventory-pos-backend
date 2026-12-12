@@ -6,7 +6,6 @@ import com.selectcode.pos.catalog.app.ProductService.PharmaFields;
 import com.selectcode.pos.catalog.app.ProductService.ProductInput;
 import com.selectcode.pos.shared.audit.AuditService;
 import com.selectcode.pos.shared.features.ModuleKey;
-import com.selectcode.pos.shared.features.PlanLimits;
 import com.selectcode.pos.shared.features.ShopFeatures;
 import com.selectcode.pos.shared.money.Amounts;
 import com.selectcode.pos.shared.security.CurrentActor;
@@ -117,17 +116,14 @@ public class ProductImportService {
 
 	private final ShopFeatures features;
 
-	private final PlanLimits limits;
-
 	private final AuditService audit;
 
 	ProductImportService(ProductService products, TaxonomyService taxonomy, JdbcTemplate jdbc, ShopFeatures features,
-			PlanLimits limits, AuditService audit) {
+			AuditService audit) {
 		this.products = products;
 		this.taxonomy = taxonomy;
 		this.jdbc = jdbc;
 		this.features = features;
-		this.limits = limits;
 		this.audit = audit;
 	}
 
@@ -372,15 +368,6 @@ public class ProductImportService {
 			if (errors.size() > 500) {
 				errors.add(new RowError(n, "", "Too many problems: showing the first 500"));
 				break;
-			}
-		}
-		if (toCreate > 0) {
-			try {
-				Long active = jdbc.queryForObject("select count(*) from product where active", Long.class);
-				limits.check(PlanLimits.Limit.PRODUCTS, active == null ? 0 : active, toCreate);
-			}
-			catch (ApiException limit) {
-				errors.add(new RowError(0, "", limit.getMessage()));
 			}
 		}
 		boolean doCommit = commit && errors.isEmpty();

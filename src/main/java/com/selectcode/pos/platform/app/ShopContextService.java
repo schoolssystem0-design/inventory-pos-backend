@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Everything the app needs after sign-in, in one call (docs/architecture/API-CONVENTIONS.md, GET /shop/context): the shop, the user,
- * permissions, enabled modules, the branches the user may use, plan limits and usage, key settings and the banner
+ * permissions, enabled modules, the branches the user may use, key settings and the banner
  * (trial ending, overdue, read-only, support session).
  */
 @Service
@@ -41,9 +41,6 @@ public class ShopContextService {
 	public record ModuleInfo(String key, String label) {
 	}
 
-	public record PlanInfo(String key, String name, ShopAdminService.Limits limits, ShopAdminService.Usage usage) {
-	}
-
 	public record SettingsInfo(String businessName, String currency, String taxMode, String taxRate, String receiptSize,
 			String receiptLanguage, int sessionIdleMinutes, boolean allowNegativeStock, String discountLimitPct) {
 	}
@@ -56,7 +53,7 @@ public class ShopContextService {
 	}
 
 	public record ShopContext(ShopInfo shop, UserInfo user, List<String> permissions, List<ModuleInfo> modules,
-			List<BranchInfo> branches, PlanInfo plan, SettingsInfo settings, SupportInfo support, List<Banner> banners) {
+			List<BranchInfo> branches, SettingsInfo settings, SupportInfo support, List<Banner> banners) {
 	}
 
 	private final JdbcTemplate jdbc;
@@ -65,19 +62,16 @@ public class ShopContextService {
 
 	private final SettingsService settings;
 
-	private final ShopAdminService shops;
-
 	private final java.time.Clock clock;
 
 	private final com.selectcode.pos.iam.app.UserAdminService userAdmin;
 
-	ShopContextService(JdbcTemplate jdbc, ShopModuleService modules, SettingsService settings, ShopAdminService shops,
+	ShopContextService(JdbcTemplate jdbc, ShopModuleService modules, SettingsService settings,
 			java.time.Clock clock, com.selectcode.pos.iam.app.UserAdminService userAdmin) {
 		this.userAdmin = userAdmin;
 		this.jdbc = jdbc;
 		this.modules = modules;
 		this.settings = settings;
-		this.shops = shops;
 		this.clock = clock;
 	}
 
@@ -86,9 +80,8 @@ public class ShopContextService {
 		ActorPrincipal actor = CurrentActor.require();
 		long shopId = TenantContext.requireShopId();
 		Map<String, Object> shop = jdbc.queryForMap("""
-				select s.*, t.type_key, t.name as type_name, p.plan_key, p.name as plan_name, p.max_users, p.max_branches,
-				       p.max_products, p.max_tills, p.sms_per_month, p.storage_mb, sub.next_due_on, st.logo_file_id
-				from shop s join shop_type t on t.id = s.shop_type_id join plan p on p.id = s.plan_id
+				select s.*, t.type_key, t.name as type_name, sub.next_due_on, st.logo_file_id
+				from shop s join shop_type t on t.id = s.shop_type_id
 				left join subscription sub on sub.shop_id = s.id left join shop_settings st on st.shop_id = s.id
 				where s.id = ?""", shopId);
 		ShopInfo shopInfo = new ShopInfo(shopId, (String) shop.get("code"), (String) shop.get("name"),
@@ -132,12 +125,6 @@ public class ShopContextService {
 			.map(m -> new ModuleInfo(m.key(), m.label()))
 			.toList();
 
-		PlanInfo plan = new PlanInfo((String) shop.get("plan_key"), (String) shop.get("plan_name"),
-				new ShopAdminService.Limits((Integer) shop.get("max_users"), (Integer) shop.get("max_branches"),
-						(Integer) shop.get("max_products"), (Integer) shop.get("max_tills"),
-						(Integer) shop.get("sms_per_month"), (Integer) shop.get("storage_mb")),
-				shops.usage());
-
 		SettingsService.SettingsView s = settings.get();
 		SettingsInfo settingsInfo = new SettingsInfo(s.businessName(), "PKR", s.taxMode(), s.taxRate(), s.receiptSize(),
 				s.receiptLanguage(), s.sessionIdleMinutes(), s.allowNegativeStock(), s.discountLimitPct());
@@ -176,7 +163,7 @@ public class ShopContextService {
 					days >= 0 ? (days == 0 ? "Subscription payment is due today" : "Subscription payment due in " + days(days)) : "Subscription payment is overdue",
 					(int) days));
 		}
-		return new ShopContext(shopInfo, user, permissions, moduleInfo, branches, plan, settingsInfo, support, banners);
+		return new ShopContext(shopInfo, user, permissions, moduleInfo, branches, settingsInfo, support, banners);
 	}
 
 	/** The shop owner's view of modules: what the type offers and what they may switch themselves. */
@@ -198,11 +185,6 @@ public class ShopContextService {
 		if (!(state.standard() || state.offered()) || !module.ownerCanToggle()) {
 			throw ApiException.forbidden("module_locked",
 					"\"" + module.label() + "\" can only be changed by " + com.selectcode.pos.shared.Brand.support());
-		}
-		if (enabled && !state.allowedByPlan()) {
-			throw new ApiException(org.springframework.http.HttpStatus.PAYMENT_REQUIRED, "plan_limit",
-					"\"" + module.label() + "\" is not included in your plan. Upgrade to use it.",
-					Map.of("limit", "modules"));
 		}
 		var now = modules.set(shopId, Map.of(key, enabled));
 		userAdmin.ensureSystemRoles(now);

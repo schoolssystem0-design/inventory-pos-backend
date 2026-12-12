@@ -28,7 +28,7 @@ class ConcurrencyIT extends IntegrationTest {
 	}
 
 	Two twoTills(String type) throws Exception {
-		TestShop shop = newShop(type, "enterprise");
+		TestShop shop = newShop(type);
 		Trading t = new Trading(shop.owner());
 		long branch = t.defaultBranch();
 		long sessionA = t.openTill(branch, "0");

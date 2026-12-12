@@ -4,7 +4,6 @@ import com.selectcode.pos.catalog.domain.Product;
 import com.selectcode.pos.catalog.infra.ProductRepository;
 import com.selectcode.pos.shared.audit.AuditService;
 import com.selectcode.pos.shared.features.ModuleKey;
-import com.selectcode.pos.shared.features.PlanLimits;
 import com.selectcode.pos.shared.features.ShopFeatures;
 import com.selectcode.pos.shared.money.Amounts;
 import com.selectcode.pos.shared.persistence.NumberSequences;
@@ -94,20 +93,17 @@ public class ProductService {
 
 	private final ShopFeatures features;
 
-	private final PlanLimits limits;
-
 	private final NumberSequences sequences;
 
 	private final AuditService audit;
 
 	private final Clock clock;
 
-	ProductService(ProductRepository products, JdbcTemplate jdbc, ShopFeatures features, PlanLimits limits,
+	ProductService(ProductRepository products, JdbcTemplate jdbc, ShopFeatures features,
 			NumberSequences sequences, AuditService audit, Clock clock) {
 		this.products = products;
 		this.jdbc = jdbc;
 		this.features = features;
-		this.limits = limits;
 		this.sequences = sequences;
 		this.audit = audit;
 		this.clock = clock;
@@ -248,7 +244,6 @@ public class ProductService {
 
 	@Transactional
 	public ProductView create(ProductInput in) {
-		limits.check(PlanLimits.Limit.PRODUCTS, products.countByActiveTrue(), 1);
 		String name = text(in.name(), "name", 200, true);
 		Product.Kind kind = kind(in.kind());
 		BigDecimal price = Amounts.requireMoney(in.price(), "price");
@@ -385,8 +380,7 @@ public class ProductService {
 	public ProductView setActive(long id, boolean active) {
 		Product p = products.findById(id).orElseThrow(() -> ApiException.notFound("Product"));
 		if (active && !p.isActive()) {
-			limits.check(PlanLimits.Limit.PRODUCTS, products.countByActiveTrue(), 1);
-		}
+			}
 		p.setActive(active);
 		p.touch(clock.instant());
 		audit.record(active ? "PRODUCT_ACTIVATED" : "PRODUCT_DEACTIVATED", "product", id, null, null);

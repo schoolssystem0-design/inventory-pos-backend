@@ -14,7 +14,7 @@ class ShopSetupIT extends IntegrationTest {
 
 	@Test
 	void settingsChangesAreValidatedAndRecordedWithOldAndNewValues() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		ApiClient o = shop.owner();
 		var settings = o.get("/api/v1/settings").andExpect(status().isOk());
 		assertThat((String) json(settings, "$.taxMode")).isEqualTo("NONE");
@@ -48,7 +48,7 @@ class ShopSetupIT extends IntegrationTest {
 
 	@Test
 	void logoUploadIsCheckedByContent() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		byte[] png = java.util.Base64.getDecoder()
 			.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
 		Integer fileId = json(shop.owner().upload("/api/v1/files", "SHOP_LOGO", "logo.png", png).andExpect(status().isOk()), "$.id");
@@ -65,7 +65,7 @@ class ShopSetupIT extends IntegrationTest {
 
 	@Test
 	void branchesAndTills() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		ApiClient o = shop.owner();
 		var created = o.post("/api/v1/branches", "{\"name\":\"Branch 2\",\"code\":\"b2x\",\"kind\":\"SHOP\"}")
 			.andExpect(status().isCreated());
@@ -93,7 +93,7 @@ class ShopSetupIT extends IntegrationTest {
 
 	@Test
 	void numberingOnlyGoesUpAndPaymentMethodsKeepCash() throws Exception {
-		TestShop shop = newShop("general", "enterprise");
+		TestShop shop = newShop("general");
 		ApiClient o = shop.owner();
 		var numbering = o.get("/api/v1/numbering").andExpect(status().isOk());
 		List<String> types = json(numbering, "$[*].docType");

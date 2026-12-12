@@ -24,11 +24,7 @@ class FastFoodIT extends IntegrationTest {
 	}
 
 	Setup setup() throws Exception {
-		return setup("starter");
-	}
-
-	Setup setup(String plan) throws Exception {
-		TestShop shop = newShop("fast_food", plan);
+		TestShop shop = newShop("fast_food");
 		Trading t = new Trading(shop.owner());
 		ApiClient o = shop.owner();
 		long branch = t.defaultBranch();
@@ -77,16 +73,12 @@ class FastFoodIT extends IntegrationTest {
 
 	@Test
 	void shopTypeComesWithModulesCategoriesAndRoles() throws Exception {
-		TestShop shop = newShop("fast_food", "starter");
+		TestShop shop = newShop("fast_food");
 		var context = shop.owner().get("/api/v1/shop/context").andExpect(status().isOk());
 		List<String> on = Trading.read(context, "$.modules[*].key");
-		// Starter: the first-release modules; delivery and offers come with the Business plan.
-		assertThat(on).contains("recipes", "kitchen", "bundles", "multi_till").doesNotContain("delivery", "promotions");
-		TestShop business = newShop("fast_food", "business");
-		List<String> onBusiness = Trading.read(business.owner().get("/api/v1/shop/context"), "$.modules[*].key");
-		assertThat(onBusiness).contains("recipes", "kitchen", "bundles", "multi_till", "delivery", "promotions");
+		assertThat(on).contains("recipes", "kitchen", "bundles", "multi_till", "delivery", "promotions");
 		assertThat(TestDatabase.superuser().queryForList("select system_key from role where shop_id = ?", String.class,
-				business.id())).contains("KITCHEN", "RIDER");
+				shop.id())).contains("KITCHEN", "RIDER");
 		List<String> categories = Trading.read(shop.owner().get("/api/v1/categories"), "$[*].name");
 		assertThat(categories).contains("Burgers", "Pizza", "Deals", "Drinks", "Ingredients");
 		List<String> roles = TestDatabase.superuser().queryForList(
@@ -203,7 +195,7 @@ class FastFoodIT extends IntegrationTest {
 
 	@Test
 	void deliveryOrderGoesToTheRider() throws Exception {
-		Setup s = setup("business");
+		Setup s = setup();
 		long customer = s.t().customer("Home customer", "0300-4445556", "0");
 		Integer sale = Trading.read(s.o().postWithKey("/api/v1/sales", """
 				{"tillSessionId":%d,"customerId":%d,"orderType":"DELIVERY","lines":[{"productId":%d,"qty":"1"}],
@@ -223,7 +215,7 @@ class FastFoodIT extends IntegrationTest {
 
 	@Test
 	void otherShopTypesHaveNoKitchen() throws Exception {
-		TestShop shop = newShop("general", "starter");
+		TestShop shop = newShop("general");
 		shop.owner().get("/api/v1/kitchen/tickets").andExpect(status().isForbidden())
 			.andExpect(jsonPath("$.code").value("module_disabled"));
 		Trading t = new Trading(shop.owner());

@@ -82,15 +82,15 @@ public abstract class IntegrationTest {
 		return prefix + UUID.randomUUID().toString().substring(0, 8);
 	}
 
-	/** A shop of the given type and plan, created through the wizard, with a signed-in owner. */
-	protected TestShop newShop(String type, String plan) throws Exception {
-		return newShop(type, plan, 14);
+	/** A shop of the given type, created through the wizard, with a signed-in owner. */
+	protected TestShop newShop(String type) throws Exception {
+		return newShop(type, 14);
 	}
 
-	protected TestShop newShop(String type, String plan, int trialDays) throws Exception {
+	protected TestShop newShop(String type, int trialDays) throws Exception {
 		String code = unique("t");
 		var created = shopAdmin.create(new NewShop(code, "Test " + type + " " + code, "Lahore", "Mall Road",
-				"0300-1234567", null, null, type, null, null, plan, "MONTH", null, null, null, trialDays, null,
+				"0300-1234567", null, null, type, null, null, "MONTH", "2500", null, null, trialDays, null,
 				List.of("Main shop", "Godown"), "NONE", null, "EN", true, "Owner " + code, "owner",
 				"owner@" + code + ".test", null, null));
 		long ownerId = created.ownerSetup().userId();
