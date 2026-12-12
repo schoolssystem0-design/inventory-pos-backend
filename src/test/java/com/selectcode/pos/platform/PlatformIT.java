@@ -236,7 +236,7 @@ class PlatformIT extends IntegrationTest {
 
 	@Test
 	void superAdminSetsTheShopsPriceAndModulesStayAsTheTypeGives() throws Exception {
-		TestShop shop = newShop("mobile");
+		TestShop shop = newShop("electronics");
 		ApiClient admin = platformUser("BILLING");
 		List<String> before = json(shop.owner().get("/api/v1/shop/context"), "$.modules[*].key");
 		assertThat(before).contains("repairs");
@@ -293,7 +293,7 @@ class PlatformIT extends IntegrationTest {
 		var blocked = support.post("/api/v1/brands", "{\"name\":\"Support brand\"}").andExpect(status().isForbidden());
 		assertThat((String) json(blocked, "$.code")).isEqualTo("support_read_only");
 		List<String> ownerBanners = json(shop.owner().get("/api/v1/shop/context"), "$.banners[*].kind");
-		assertThat(ownerBanners).contains("SUPPORT");
+		assertThat(ownerBanners).doesNotContain("SUPPORT");
 
 		support.post("/api/v1/platform/support-session/approve", "{\"code\":\"123456\"}").andExpect(status().isBadRequest());
 		String code = json(shop.owner().post("/api/v1/settings/support-code").andExpect(status().isOk()), "$.code");

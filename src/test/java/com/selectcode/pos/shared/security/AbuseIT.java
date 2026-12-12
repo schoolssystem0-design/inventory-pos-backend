@@ -17,7 +17,7 @@ class AbuseIT extends IntegrationTest {
 
 	@Test
 	void technicianCannotPriceRepairPartsBelowTheListPrice() throws Exception {
-		TestShop shop = newShop("mobile");
+		TestShop shop = newShop("electronics");
 		Trading t = new Trading(shop.owner());
 		long part = t.product("Battery", "3000", "1500");
 		t.receive(t.supplier("S"), t.defaultBranch(), part, "5", "1500");

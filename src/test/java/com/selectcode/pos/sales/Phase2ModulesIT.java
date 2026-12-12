@@ -144,7 +144,7 @@ class Phase2ModulesIT extends IntegrationTest {
 
 	@Test
 	void repairJobFromBookingToInvoice() throws Exception {
-		Setup s = setup("mobile");
+		Setup s = setup("electronics");
 		long screen = s.t().product("Screen A10", "2500", "1500");
 		s.t().receive(s.supplier(), s.branch(), screen, "5", "1500");
 		String cashBefore = expectedCash(s);

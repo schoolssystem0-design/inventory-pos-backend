@@ -137,11 +137,6 @@ public class ShopContextService {
 					platform.supportSessionId());
 			support = new SupportInfo(platform.supportSessionId(), platform.name(), Boolean.TRUE.equals(approved));
 		}
-		Long openSupport = jdbc.queryForObject(
-				"select count(*) from support_session where shop_id = ? and ended_at is null and started_at > now() - interval '8 hours'", Long.class, shopId);
-		if (openSupport != null && openSupport > 0) {
-			banners.add(new Banner("SUPPORT", com.selectcode.pos.shared.Brand.support() + " is viewing this shop", null));
-		}
 		LocalDate today = LocalDate.now(clock.withZone(ShopAdminService.ZONE));
 		String status = shopInfo.status();
 		if ("TRIAL".equals(status) && shopInfo.trialEndsOn() != null) {
