@@ -267,10 +267,6 @@ public class SalesService {
 			else if (price.compareTo(listPrice) != 0 && !canOverride) {
 				needs.add(Permissions.POS_PRICE_OVERRIDE + "|price change on " + product.name());
 			}
-			BigDecimal basePrice = price.divide(unit.factor(), 2, RoundingMode.HALF_UP);
-			if (product.minPrice() != null && basePrice.compareTo(product.minPrice()) < 0) {
-				needs.add(Permissions.POS_PRICE_OVERRIDE + "|price below the lowest allowed for " + product.name());
-			}
 			BigDecimal gross = SaleMath.lineAmount(qty, price);
 			BigDecimal discount = Amounts.parseMoney(input.discount(), f + ".discount");
 			BigDecimal pct = Amounts.parsePercent(input.discountPercent(), f + ".discountPercent");
@@ -293,6 +289,8 @@ public class SalesService {
 		BigDecimal billPct = Amounts.parsePercent(in.billDiscountPercent(), "billDiscountPercent");
 		boolean billTyped = billDiscount != null && billDiscount.signum() > 0 || billPct != null && billPct.signum() > 0;
 
+		List<BigDecimal> typed = lines.stream().map(Line::discount).toList();
+
 		// ---- offers and coupons (SUP-05, XSL-02): they never need approval and are not counted in the limit
 		// Converted documents (quotation, repair job, challan) keep the prices agreed on them.
 		PromotionEngine.Applied billOffer = pricesAgreed ? new PromotionEngine.Applied(null, null, BigDecimal.ZERO.setScale(2))
@@ -308,6 +306,22 @@ public class SalesService {
 			throw ApiException.field("billDiscount", "too_large", "Discount is more than the bill");
 		}
 		BigDecimal manualBillDiscount = billDiscount;
+		// The lowest price is what the shop actually receives per base unit, after the discounts the cashier typed.
+		BigDecimal typedTotal = subtotal.subtract(manualLineDiscount);
+		for (int i = 0; i < lines.size(); i++) {
+			Line l = lines.get(i);
+			BigDecimal min = l.product().minPrice();
+			if (min == null) {
+				continue;
+			}
+			BigDecimal net = l.gross().subtract(typed.get(i));
+			if (typedTotal.signum() > 0) {
+				net = net.subtract(manualBillDiscount.multiply(net).divide(typedTotal, 2, RoundingMode.HALF_UP));
+			}
+			if (net.compareTo(min.multiply(l.qty()).multiply(l.unit().factor()).setScale(2, RoundingMode.HALF_UP)) < 0) {
+				needs.add(Permissions.POS_PRICE_OVERRIDE + "|price below the lowest allowed for " + l.product().name());
+			}
+		}
 		billDiscount = billDiscount.add(billOffer.amount());
 		BigDecimal promoTotal = lineDiscount.subtract(manualLineDiscount).add(billOffer.amount());
 		BigDecimal totalDiscount = manualLineDiscount.add(manualBillDiscount);

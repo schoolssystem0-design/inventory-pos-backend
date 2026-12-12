@@ -380,8 +380,7 @@ public class TillService {
 		// A branch without a till (or with it switched off) must still be able to sell: use any till, else make one.
 		Long tillId = jdbc.queryForList("select id from till where branch_id = ? order by active desc, id limit 1",
 				Long.class, branchId).stream().findFirst()
-			.orElseGet(() -> jdbc.queryForObject("insert into till (shop_id, branch_id, name) values (?, ?, 'Till 1') returning id",
-					Long.class, TenantContext.requireShopId(), branchId));
+			.orElseGet(() -> createTill(branchId));
 		LocalDate today = time.today();
 		for (int attempt = 0; attempt < 2; attempt++) {
 			Map<String, Object> open = jdbc.queryForList("""
@@ -407,6 +406,15 @@ public class TillService {
 			}
 		}
 		throw ApiException.conflict("till_open", "The till could not be prepared. Try again.");
+	}
+
+	/** Only for places that sell: shop branches and the main branch, not other godowns. */
+	private long createTill(long branchId) {
+		return jdbc.queryForList("""
+				insert into till (shop_id, branch_id, name)
+				select ?, id, 'Till 1' from branch where id = ? and (kind = 'SHOP' or is_default) returning id""", Long.class,
+				TenantContext.requireShopId(), branchId).stream().findFirst()
+			.orElseThrow(() -> ApiException.rule("no_till", "Sales are not made at this branch. Choose a shop branch."));
 	}
 
 	private Map<String, Object> lockOpen(long sessionId) {

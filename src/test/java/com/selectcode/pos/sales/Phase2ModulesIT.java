@@ -363,8 +363,21 @@ class Phase2ModulesIT extends IntegrationTest {
 		platformUser("SUPER_ADMIN").put("/api/v1/platform/shops/" + shop.id() + "/modules", "{\"till_sessions\":false}")
 			.andExpect(status().isOk());
 		TestDatabase.superuser().update("delete from till where shop_id = ?", shop.id());
-		int branches = TestDatabase.superuser().queryForObject("select count(*) from branch where shop_id = ?",
+		int branches = TestDatabase.superuser().queryForObject("select count(*) from branch where shop_id = ? and (kind = 'SHOP' or is_default)",
 				Integer.class, shop.id());
 		shop.owner().get("/api/v1/till-sessions/current").andExpect(jsonPath("$.length()").value(branches));
+	}
+
+	@Test
+	void discountBelowTheLowestPriceNeedsAManagerForACashier() throws Exception {
+		Setup s = setup("general");
+		long item = s.t().product("Charger", "1000", "400", "STANDARD", ",\"minPrice\":\"900\"");
+		s.t().receive(s.supplier(), s.branch(), item, "10", "400");
+		ApiClient cashier = userWithRole(s.shop(), "CASHIER", unique("cash"));
+		long till = new Trading(cashier).openTill(s.branch(), "0");
+		cashier.postWithKey("/api/v1/sales", """
+				{"tillSessionId":%d,"lines":[{"productId":%d,"qty":"1","discount":"500"}],"payments":[{"method":"CASH","amount":"500"}]}"""
+			.formatted(till, item), Trading.key()).andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.code").value("approval_required"));
 	}
 }
