@@ -46,11 +46,11 @@ interface EmailTransport {
 		public void send(String to, String subject, String body) {
 			try {
 				var message = mail.createMimeMessage();
-				var helper = new MimeMessageHelper(message, false, StandardCharsets.UTF_8.name());
+				var helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
 				helper.setFrom(from, fromName);
 				helper.setTo(to);
 				helper.setSubject(subject);
-				helper.setText(body, false);
+				helper.setText(body, EmailTemplate.html(subject, body, fromName));
 				mail.send(message);
 			}
 			catch (MailException | jakarta.mail.MessagingException | java.io.UnsupportedEncodingException e) {
@@ -97,12 +97,13 @@ interface EmailTransport {
 			String payload;
 			if ("brevo".equals(provider)) {
 				payload = json.writeValueAsString(Map.of("sender", Map.of("name", fromName, "email", from), "to",
-						List.of(Map.of("email", to)), "subject", subject, "textContent", body));
+						List.of(Map.of("email", to)), "subject", subject, "textContent", body, "htmlContent",
+						EmailTemplate.html(subject, body, fromName)));
 				request = HttpRequest.newBuilder(URI.create(baseUrl + "/v3/smtp/email")).header("api-key", apiKey);
 			}
 			else {
 				payload = json.writeValueAsString(Map.of("from", fromName + " <" + from + ">", "to", List.of(to), "subject",
-						subject, "text", body));
+						subject, "text", body, "html", EmailTemplate.html(subject, body, fromName)));
 				request = HttpRequest.newBuilder(URI.create(baseUrl + "/emails")).header("Authorization", "Bearer " + apiKey);
 			}
 			HttpResponse<String> response;

@@ -239,10 +239,19 @@ public class UserAdminService {
 			}
 			Instant now = clock.instant();
 			var issued = tokens.issue(id, PasswordTokens.Purpose.RESET, now.plus(AccountService.RESET_LINK_LIFETIME), now);
-			String code = TenantContext.shopId().flatMap(shops::findById).map(ShopLookup.ShopRef::code).orElseThrow();
-			boolean sent = messages.send(OutgoingMessage.email(user.getEmail(), "Reset your password",
-					"Open this link within 60 minutes to choose a new password:\n"
-							+ accounts.resetLink(code, issued.token())));
+			var shop = TenantContext.shopId().flatMap(shops::findById).orElseThrow();
+			boolean sent = messages.send(OutgoingMessage.email(user.getEmail(), "Reset your password", """
+					Hello %s,
+
+					A password reset was started for your account at %s.
+					Username: %s
+
+					Open this link within 60 minutes to choose a new password:
+					%s
+
+					If you did not expect this, ignore this email; your password stays the same.
+					""".formatted(user.getDisplayName(), shop.name(), user.getUsername(),
+					accounts.resetLink(shop.code(), issued.token()))));
 			audit.record("PASSWORD_RESET_LINK_SENT", "app_user", id, null, null);
 			return new PasswordReset(null, sent);
 		}
