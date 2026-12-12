@@ -112,7 +112,7 @@ public class DashboardService {
 		String drawers = null;
 		Integer openTills = null;
 		if (cash) {
-			List<Long> open = jdbc.queryForList("select id from till_session where closed_at is null" + bs, Long.class);
+			List<Long> open = jdbc.queryForList("select id from till_session where not auto and closed_at is null" + bs, Long.class);
 			openTills = open.size();
 			BigDecimal sum = BigDecimal.ZERO;
 			for (Long id : open) {

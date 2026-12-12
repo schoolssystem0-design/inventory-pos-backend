@@ -302,7 +302,7 @@ public class CashService {
 				  coalesce((select sum(expected_cash) from till_session where business_date = ? and closed_at is not null"""
 				+ b + """
 				  ), 0) as expected_closed,
-				  (select count(*) from till_session where business_date = ? and closed_at is null""" + b + """
+				  (select count(*) from till_session where not auto and business_date = ? and closed_at is null""" + b + """
 				  ) as open_tills""", d, d, d, d, d, d, d, d, d, d, d, d, d);
 		BigDecimal opening = (BigDecimal) m.get("opening");
 		BigDecimal sales = (BigDecimal) m.get("cash_sales");

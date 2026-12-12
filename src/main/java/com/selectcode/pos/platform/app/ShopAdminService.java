@@ -78,6 +78,15 @@ public class ShopAdminService {
 	public record ShopQuery(String q, String typeKey, String status, String city, int page, int size) {
 	}
 
+	/** A shop created with more than one branch needs the branches module. */
+	private static List<String> withBranchModule(NewShop in) {
+		List<String> extra = new ArrayList<>(in.extraModules() == null ? List.of() : in.extraModules());
+		if (in.branches() != null && in.branches().size() > 1 && !extra.contains("multi_branch")) {
+			extra.add("multi_branch");
+		}
+		return extra;
+	}
+
 	public record Usage(long users, long branches, long products, long tills) {
 	}
 
@@ -215,7 +224,7 @@ public class ShopAdminService {
 					insert into subscription (shop_id, cycle, price, discount, setup_fee, starts_on, next_due_on)
 					values (?, ?, ?, ?, ?, ?, ?)""", id, cycle, price, discount, setupFee, Date.valueOf(start),
 					Date.valueOf(trialEnds == null ? start : trialEnds));
-			Set<ModuleKey> enabled = modules.initialise(id, in.extraModules(), in.removedModules());
+			Set<ModuleKey> enabled = modules.initialise(id, withBranchModule(in), in.removedModules());
 			shopSetup.initialise(new ShopInit(name, trim(in.address(), 500), trim(in.phone(), 30), email,
 					trim(in.ntn(), 30), taxMode, taxRate, language, in.branches()));
 			JsonNode template = json.readTree(String.valueOf(type.get("template")));

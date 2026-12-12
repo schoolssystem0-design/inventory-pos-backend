@@ -1,6 +1,8 @@
 package com.selectcode.pos.sales.app;
 
 import com.selectcode.pos.shared.audit.AuditService;
+import com.selectcode.pos.shared.features.ModuleKey;
+import com.selectcode.pos.shared.features.ShopFeatures;
 import com.selectcode.pos.shared.money.Amounts;
 import com.selectcode.pos.shared.security.ActorType;
 import com.selectcode.pos.shared.security.CurrentActor;
@@ -72,7 +74,11 @@ public class TillService {
 
 	private final JsonMapper json;
 
-	TillService(JdbcTemplate jdbc, BranchAccess branches, AuditService audit, ShopTime time, JsonMapper json) {
+	private final ShopFeatures features;
+
+	TillService(JdbcTemplate jdbc, BranchAccess branches, AuditService audit, ShopTime time, JsonMapper json,
+			ShopFeatures features) {
+		this.features = features;
 		this.jdbc = jdbc;
 		this.branches = branches;
 		this.audit = audit;
@@ -82,6 +88,9 @@ public class TillService {
 
 	@Transactional
 	public SessionView open(OpenTill in) {
+		if (!tillsOn()) {
+			throw ApiException.rule("tills_not_used", "This shop does not open and close tills");
+		}
 		if (in.tillId() == null) {
 			throw ApiException.field("tillId", "required", "Choose a till");
 		}
@@ -110,8 +119,18 @@ public class TillService {
 	}
 
 	/** The current user's open sessions (normally one). */
-	@Transactional(readOnly = true)
+	@Transactional
 	public List<SessionView> mine() {
+		if (!tillsOn()) {
+			// No opening or closing: the till of each branch the user may use is always there.
+			List<Long> branchIds = branches.allowedIds();
+			return jdbc.queryForList("select id from branch where active order by id", Long.class).stream()
+				.filter(b -> branchIds == null || branchIds.contains(b))
+				.map(this::autoSessionOrNull)
+				.filter(java.util.Objects::nonNull)
+				.map(this::get)
+				.toList();
+		}
 		return jdbc.queryForList("select id from till_session where closed_at is null and user_id = ? order by id",
 				Long.class, userId()).stream().map(this::get).toList();
 	}
@@ -302,6 +321,21 @@ public class TillService {
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public Map<String, Object> requireOpenSession(Long sessionId, Long branchId) {
+		if (!tillsOn()) {
+			Long branch = branchId;
+			if (branch == null && sessionId != null) {
+				branch = jdbc.queryForList("select branch_id from till_session where id = ?", Long.class, sessionId)
+					.stream().findFirst().orElse(null);
+			}
+			if (branch == null) {
+				List<Long> mine = mine().stream().map(SessionView::branchId).toList();
+				branch = mine.isEmpty() ? null : mine.get(0);
+			}
+			if (branch == null || !branches.allowed(branch)) {
+				throw ApiException.notFound("Till session");
+			}
+			return jdbc.queryForMap("select * from till_session where id = ?", autoSession(branch));
+		}
 		Map<String, Object> session;
 		if (sessionId != null) {
 			session = jdbc.queryForList("select * from till_session where id = ? for share", sessionId)
@@ -326,6 +360,54 @@ public class TillService {
 			throw ApiException.forbidden("not_your_till", "This till is open for " + session.get("actor_name"));
 		}
 		return session;
+	}
+
+	private boolean tillsOn() {
+		return features.isOn(ModuleKey.TILL_SESSIONS);
+	}
+
+	private Long autoSessionOrNull(long branchId) {
+		try {
+			return autoSession(branchId);
+		}
+		catch (ApiException e) {
+			return null;
+		}
+	}
+
+	/** The branch's session for today when the shop does not open and close tills; yesterday's is closed at its expected cash. */
+	private long autoSession(long branchId) {
+		Long tillId = jdbc.queryForList("select id from till where branch_id = ? and active order by id limit 1",
+				Long.class, branchId).stream().findFirst().orElse(null);
+		if (tillId == null) {
+			throw ApiException.rule("no_till", "This branch has no till. Add one under Branches and tills.");
+		}
+		LocalDate today = time.today();
+		for (int attempt = 0; attempt < 2; attempt++) {
+			Map<String, Object> open = jdbc.queryForList("""
+					select id, business_date from till_session where till_id = ? and closed_at is null
+					order by id desc limit 1 for update""", tillId).stream().findFirst().orElse(null);
+			if (open != null) {
+				long id = ((Number) open.get("id")).longValue();
+				if (!((Date) open.get("business_date")).toLocalDate().isBefore(today)) {
+					return id;
+				}
+				BigDecimal expected = expectedCash(id);
+				jdbc.update("""
+						update till_session set closed_at = now(), counted_cash = ?, expected_cash = ?, difference = 0,
+						       counted_other = '{}'::jsonb, note = 'Closed automatically' where id = ?""", expected, expected, id);
+			}
+			try {
+				return jdbc.queryForObject("""
+						insert into till_session (shop_id, till_id, branch_id, user_id, actor_name, opening_float, business_date, auto)
+						values (?, ?, ?, null, 'Counter', 0, ?, true) returning id""", Long.class,
+						TenantContext.requireShopId(), tillId, branchId, Date.valueOf(today));
+			}
+			catch (DuplicateKeyException e) {
+				// another request opened it first: read it on the next round
+			}
+		}
+		throw ApiException.conflict("till_open", "The till could not be prepared. Try again.");
 	}
 
 	private Map<String, Object> lockOpen(long sessionId) {

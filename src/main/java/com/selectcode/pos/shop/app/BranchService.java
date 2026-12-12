@@ -1,5 +1,7 @@
 package com.selectcode.pos.shop.app;
 
+import com.selectcode.pos.shared.features.ModuleKey;
+import com.selectcode.pos.shared.features.ShopFeatures;
 import com.selectcode.pos.shared.audit.AuditService;
 import com.selectcode.pos.shared.web.ApiException;
 import com.selectcode.pos.shop.domain.Branch;
@@ -43,7 +45,10 @@ public class BranchService {
 
 	private final Clock clock;
 
-	BranchService(BranchRepository branches, TillRepository tills, AuditService audit, Clock clock) {
+	private final ShopFeatures features;
+
+	BranchService(BranchRepository branches, TillRepository tills, AuditService audit, Clock clock, ShopFeatures features) {
+		this.features = features;
 		this.branches = branches;
 		this.tills = tills;
 		this.audit = audit;
@@ -57,6 +62,9 @@ public class BranchService {
 
 	@Transactional
 	public BranchView create(BranchInput input) {
+		if (!features.isOn(ModuleKey.MULTI_BRANCH)) {
+			throw ApiException.rule("branches_not_enabled", "More branches are not switched on for this shop. Ask support to enable them.");
+		}
 		String name = name(input.name());
 		String code = code(input.code(), branches.count() + 1);
 		ensureUnique(name, code, -1);

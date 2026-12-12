@@ -312,4 +312,34 @@ class Phase2ModulesIT extends IntegrationTest {
 		s.owner().get("/api/v1/controlled-register").andExpect(status().isForbidden());
 		s.owner().get("/api/v1/challans").andExpect(status().isForbidden());
 	}
+
+	@Test
+	void shopWithoutTillSessionsSellsWithoutOpeningATill() throws Exception {
+		TestShop shop = newShop("general");
+		Trading t = new Trading(shop.owner());
+		long item = t.product("Pen", "50", "30");
+		long supplier = t.supplier("S");
+		long branch = t.defaultBranch();
+		t.receive(supplier, branch, item, "10", "30");
+		platformUser("SUPER_ADMIN").put("/api/v1/platform/shops/" + shop.id() + "/modules", "{\"till_sessions\":false}")
+			.andExpect(status().isOk());
+		shop.owner().post("/api/v1/till-sessions", "{\"tillId\":1,\"openingFloat\":\"0\"}").andExpect(status().isUnprocessableContent());
+		shop.owner().get("/api/v1/till-sessions/current").andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+		sell(shop.owner(), """
+				{"lines":[{"productId":%d,"qty":"2"}],"payments":[{"method":"CASH","amount":"100"}]}""".formatted(item))
+			.andExpect(status().isCreated());
+		shop.owner().get("/api/v1/till-sessions/current").andExpect(jsonPath("$.length()").value(1));
+	}
+
+	@Test
+	void extraBranchesNeedTheBranchesModule() throws Exception {
+		TestShop shop = newShop("general");
+		platformUser("SUPER_ADMIN").put("/api/v1/platform/shops/" + shop.id() + "/modules", "{\"multi_branch\":false}")
+			.andExpect(status().isOk());
+		shop.owner().post("/api/v1/branches", "{\"name\":\"Second\",\"kind\":\"SHOP\"}")
+			.andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.code").value("branches_not_enabled"));
+		platformUser("SUPER_ADMIN").put("/api/v1/platform/shops/" + shop.id() + "/modules", "{\"multi_branch\":true}")
+			.andExpect(status().isOk());
+		shop.owner().post("/api/v1/branches", "{\"name\":\"Second\",\"kind\":\"SHOP\"}").andExpect(status().isCreated());
+	}
 }

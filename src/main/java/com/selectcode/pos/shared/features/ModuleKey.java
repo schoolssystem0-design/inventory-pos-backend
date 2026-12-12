@@ -9,6 +9,8 @@ import java.util.Optional;
  */
 public enum ModuleKey {
 
+	MULTI_BRANCH("multi_branch", "More than one branch", 1, false),
+	TILL_SESSIONS("till_sessions", "Open and close the till each shift", 1, false),
 	SERIALS("serials", "IMEI / serial numbers", 1, true),
 	USED_BUYBACK("used_buyback", "Buy used items from customers", 1, true),
 	WARRANTY("warranty", "Warranty cards and claims", 1, true),
