@@ -371,10 +371,14 @@ class Phase2ModulesIT extends IntegrationTest {
 	@Test
 	void discountBelowTheLowestPriceNeedsAManagerForACashier() throws Exception {
 		Setup s = setup("general");
-		long item = s.t().product("Charger", "1000", "400", "STANDARD", ",\"minPrice\":\"900\"");
+		long item = s.t().product("Charger", "1000", "400", "STANDARD", "\"minPrice\":\"900\"");
 		s.t().receive(s.supplier(), s.branch(), item, "10", "400");
 		ApiClient cashier = userWithRole(s.shop(), "CASHIER", unique("cash"));
-		long till = new Trading(cashier).openTill(s.branch(), "0");
+		long till2 = TestDatabase.superuser().queryForObject("""
+				insert into till (shop_id, branch_id, name) values (?, ?, 'Till 2') returning id""", Long.class,
+				s.shop().id(), s.branch());
+		Integer till = Trading.read(cashier.post("/api/v1/till-sessions", "{\"tillId\":" + till2 + "}")
+			.andExpect(status().isCreated()), "$.id");
 		cashier.postWithKey("/api/v1/sales", """
 				{"tillSessionId":%d,"lines":[{"productId":%d,"qty":"1","discount":"500"}],"payments":[{"method":"CASH","amount":"500"}]}"""
 			.formatted(till, item), Trading.key()).andExpect(status().isForbidden())
