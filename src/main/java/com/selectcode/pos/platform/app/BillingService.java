@@ -247,6 +247,8 @@ public class BillingService {
 	}
 
 	private JobResult run(Long onlyShop) {
+		// Support sessions nobody ended (tab closed, signed out) would show the "support is viewing" banner for ever.
+		jdbc.update("update support_session set ended_at = now() where ended_at is null and started_at < now() - interval '8 hours'");
 		LocalDate today = today();
 		int invoices = 0;
 		int reminders = 0;
