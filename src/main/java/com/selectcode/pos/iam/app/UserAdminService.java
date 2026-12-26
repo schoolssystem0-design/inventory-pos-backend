@@ -42,11 +42,11 @@ public class UserAdminService {
 	public record UserView(long id, String username, String displayName, String phone, String email, long roleId,
 			String roleName, String roleKey, boolean owner, boolean allBranches, List<Long> branchIds, String status,
 			boolean locked, boolean pinSet, boolean totpEnabled, boolean mustChangePassword, Instant lastLoginAt,
-			Instant createdAt, long version) {
+			Instant createdAt, long version, boolean simpleMode) {
 	}
 
 	public record UserInput(String username, String displayName, String phone, String email, Long roleId,
-			Boolean allBranches, List<Long> branchIds, String password, Boolean sendSetupLink) {
+			Boolean allBranches, List<Long> branchIds, String password, Boolean sendSetupLink, Boolean simpleMode) {
 	}
 
 	/** {@code temporaryPassword} is shown once and never stored in clear text. */
@@ -165,6 +165,7 @@ public class UserAdminService {
 		user.updateProfile(displayName, phone(in.phone()), email, clock.instant());
 		// A password typed by someone else, or generated, must be changed at first sign-in.
 		user.setPassword(hash, true, clock.instant());
+		user.setSimpleMode(Boolean.TRUE.equals(in.simpleMode()), clock.instant());
 		user = users.saveAndFlush(user);
 		setBranches(user, in.allBranches(), in.branchIds());
 		boolean sent = false;
@@ -192,6 +193,9 @@ public class UserAdminService {
 				throw ApiException.rule("owner_role", "The owner always has every permission");
 			}
 			user.setRole(assignableRole(in.roleId()).getId(), clock.instant());
+		}
+		if (in.simpleMode() != null) {
+			user.setSimpleMode(in.simpleMode(), clock.instant());
 		}
 		if (in.allBranches() != null || in.branchIds() != null) {
 			setBranches(user, in.allBranches() == null ? user.isAllBranches() : in.allBranches(),
@@ -441,7 +445,7 @@ public class UserAdminService {
 				role == null ? null : role.getName(), role == null ? null : role.getSystemKey(), u.isOwner(),
 				u.isAllBranches(), u.isAllBranches() ? List.of() : branches.getOrDefault(u.getId(), List.of()),
 				u.getStatus().name(), u.isLocked(now), u.getPinHash() != null, u.getTotpSecret() != null,
-				u.isMustChangePassword(), u.getLastLoginAt(), u.getCreatedAt(), u.getVersion());
+				u.isMustChangePassword(), u.getLastLoginAt(), u.getCreatedAt(), u.getVersion(), u.isSimpleMode());
 	}
 
 	private AppUser find(long id) {

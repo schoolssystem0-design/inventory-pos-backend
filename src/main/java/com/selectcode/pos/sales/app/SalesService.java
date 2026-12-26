@@ -699,9 +699,9 @@ public class SalesService {
 	 */
 	List<BundlePart> stockItems(ProductRef p, BigDecimal qty) {
 		List<BundlePart> items = catalog.bundle(p.id());
-		if (items.isEmpty()) {
-			throw ApiException.rule("empty_bundle", "RECIPE".equals(p.kind()) ? p.name() + " has no recipe yet"
-					: p.name() + " has no items in it");
+		// A menu item may be sold before its ingredients are entered; a deal with nothing in it may not.
+		if (items.isEmpty() && !"RECIPE".equals(p.kind())) {
+			throw ApiException.rule("empty_bundle", p.name() + " has no items in it");
 		}
 		Map<Long, ProductRef> refs = catalog.find(items.stream().map(BundlePart::productId).toList());
 		Map<Long, BigDecimal> out = new LinkedHashMap<>();

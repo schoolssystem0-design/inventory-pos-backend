@@ -90,6 +90,19 @@ class FastFoodIT extends IntegrationTest {
 	}
 
 	@Test
+	void aMenuItemWithoutIngredientsYetCanBeSold() throws Exception {
+		Setup s = setup();
+		long roll = menuItem(s.o(), "Paratha roll", "300", s.piece());
+		s.o().postWithKey("/api/v1/sales", """
+				{"tillSessionId":%d,"orderType":"TAKEAWAY","lines":[{"productId":%d,"qty":"2"}],
+				 "payments":[{"method":"CASH","amount":"600"}]}""".formatted(s.session(), roll), Trading.key())
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.total").value("600.00"))
+			.andExpect(jsonPath("$.costTotal").value("0.00"))
+			.andExpect(jsonPath("$.tokenNo").value(1));
+	}
+
+	@Test
 	void menuItemsTakeTheirIngredientsAndDealsBreakDown() throws Exception {
 		Setup s = setup();
 		// Menu items are never stocked themselves and only take ordinary stock items as ingredients.

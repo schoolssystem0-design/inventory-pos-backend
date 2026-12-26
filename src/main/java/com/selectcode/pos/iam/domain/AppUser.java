@@ -51,6 +51,9 @@ public class AppUser extends ShopScopedEntity {
 	@Column(name = "all_branches", nullable = false)
 	private boolean allBranches = true;
 
+	@Column(name = "simple_mode", nullable = false)
+	private boolean simpleMode;
+
 	@Column(name = "password_hash", nullable = false, length = 200)
 	private String passwordHash;
 
@@ -160,6 +163,15 @@ public class AppUser extends ShopScopedEntity {
 
 	public void setAllBranches(boolean allBranches) {
 		this.allBranches = allBranches;
+	}
+
+	public boolean isSimpleMode() {
+		return simpleMode;
+	}
+
+	public void setSimpleMode(boolean simpleMode, Instant now) {
+		this.simpleMode = simpleMode;
+		this.updatedAt = now;
 	}
 
 	public void setOwner(boolean owner) {

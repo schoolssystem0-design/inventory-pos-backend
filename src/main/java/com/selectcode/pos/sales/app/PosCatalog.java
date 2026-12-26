@@ -32,7 +32,7 @@ public class PosCatalog {
 	public record PosItem(long id, String sku, String name, String urduName, String kind, String price,
 			String minPrice, String taxRate, boolean decimals, String unitName, String stock, List<String> barcodes,
 			List<PosUnit> units, String formula, List<String> partNumbers, Long categoryId, String scaleCode,
-			String schedule) {
+			String schedule, Long imageFileId, String sold) {
 	}
 
 	/** An offer as the till needs it to work out the same discounts as the server (PromotionEngine). */
@@ -81,7 +81,7 @@ public class PosCatalog {
 				        from promotion) as o,
 				       (select updated_at from shop_settings where shop_id = ?) as st,
 				       current_date as d""", branchId, com.selectcode.pos.shared.tenant.TenantContext.requireShopId());
-		return hash(branchId + "|" + v + "|" + features.enabled());
+		return hash("v2|" + branchId + "|" + v + "|" + features.enabled());
 	}
 
 	@Transactional(readOnly = true)
@@ -102,11 +102,19 @@ public class PosCatalog {
 				.add(new PosUnit(rs.getLong("unit_id"), rs.getString("name"), Amounts.qtyText(rs.getBigDecimal("factor")),
 						Amounts.text(rs.getBigDecimal("price")), rs.getString("barcode")));
 		});
+		// Quantity sold in the last 30 days: the simple till shows the best sellers as picture tiles.
+		Map<Long, String> sold = new java.util.HashMap<>();
+		jdbc.query("""
+				select l.product_id, sum(l.qty) as qty from sale_line l join sale s on s.id = l.sale_id
+				where s.branch_id = ? and s.status = 'POSTED' and s.business_date >= current_date - 30
+				group by l.product_id""", rs -> {
+			sold.put(rs.getLong("product_id"), Amounts.qtyText(rs.getBigDecimal("qty")));
+		}, branchId);
 		List<PosItem> items = jdbc.query("""
 				select p.id, p.sku, p.name, p.urdu_name, p.kind, p.price, p.min_price, p.tax_rate,
 				       (u.decimals_allowed or p.weighed) as decimals, u.name as unit_name,
 				       (select sum(s.qty) from product_stock s where s.product_id = p.id and s.branch_id = ?) as stock,
-				       ph.formula, ph.schedule, pt.oem_number, pt.alternate_numbers, p.category_id, p.scale_code
+				       ph.formula, ph.schedule, pt.oem_number, pt.alternate_numbers, p.category_id, p.scale_code, p.image_file_id
 				from product p join unit u on u.id = p.unit_id
 				left join product_pharma ph on ph.product_id = p.id left join product_part pt on pt.product_id = p.id
 				where p.active and p.kind <> 'VARIANT_PARENT' order by p.name""", (rs, i) -> {
@@ -128,7 +136,8 @@ public class PosCatalog {
 					"SERVICE".equals(kind) || "BUNDLE".equals(kind) || "RECIPE".equals(kind) ? null
 							: Amounts.qtyText(stock == null ? BigDecimal.ZERO : stock),
 					barcodes.getOrDefault(id, List.of()), units.getOrDefault(id, List.of()), rs.getString("formula"),
-					parts, (Long) rs.getObject("category_id"), rs.getString("scale_code"), rs.getString("schedule"));
+					parts, (Long) rs.getObject("category_id"), rs.getString("scale_code"), rs.getString("schedule"),
+					(Long) rs.getObject("image_file_id"), sold.getOrDefault(id, Amounts.qtyText(BigDecimal.ZERO)));
 		}, branchId);
 		List<PosOffer> offers = promotions.today().stream()
 			.map(o -> new PosOffer(o.id(), o.name(), o.kind(), Amounts.text(o.value()), Amounts.qtyText(o.buyQty()),

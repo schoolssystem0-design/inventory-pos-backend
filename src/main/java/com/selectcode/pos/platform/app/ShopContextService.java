@@ -32,7 +32,8 @@ public class ShopContextService {
 	}
 
 	public record UserInfo(long id, String actorType, String username, String displayName, boolean owner,
-			String roleName, boolean allBranches, boolean pinSet, boolean totpEnabled, boolean mustChangePassword) {
+			String roleName, boolean allBranches, boolean pinSet, boolean totpEnabled, boolean mustChangePassword,
+			boolean simpleMode) {
 	}
 
 	public record BranchInfo(long id, String name, String code, String kind, boolean isDefault) {
@@ -108,14 +109,15 @@ public class ShopContextService {
 			boolean all = Boolean.TRUE.equals(u.get("all_branches")) || Boolean.TRUE.equals(u.get("is_owner"));
 			user = new UserInfo(actor.actorId(), "USER", (String) u.get("username"), (String) u.get("display_name"),
 					Boolean.TRUE.equals(u.get("is_owner")), (String) u.get("role_name"), all, u.get("pin_hash") != null,
-					u.get("totp_secret") != null, Boolean.TRUE.equals(u.get("must_change_password")));
+					u.get("totp_secret") != null, Boolean.TRUE.equals(u.get("must_change_password")),
+					Boolean.TRUE.equals(u.get("simple_mode")));
 			branches = jdbc.query(all ? branchSql
 					: "select b.* from branch b join user_branch ub on ub.branch_id = b.id where b.active and ub.user_id = "
 							+ actor.actorId() + " order by b.is_default desc, b.name", (rs, i) -> branch(rs));
 		}
 		else {
 			user = new UserInfo(actor.actorId(), "PLATFORM", actor.loginName(), actor.displayName(), false,
-					com.selectcode.pos.shared.Brand.support(), true, false, false, false);
+					com.selectcode.pos.shared.Brand.support(), true, false, false, false, false);
 			branches = jdbc.query(branchSql, (rs, i) -> branch(rs));
 		}
 
