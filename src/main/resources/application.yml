@@ -12,6 +12,10 @@ spring:
     password: ${DB_APP_PASSWORD:}
     hikari:
       maximum-pool-size: ${DB_POOL_SIZE:10}
+      # No idle connections, so Railway Serverless can put the service to sleep.
+      minimum-idle: 0
+      idle-timeout: 60000
+      keepalive-time: 0
   flyway:
     # Migrations run as the database owner.
     url: ${spring.datasource.url}
@@ -29,6 +33,7 @@ spring:
     timeout: ${APP_SESSION_IDLE_MINUTES:30}m
     jdbc:
       initialize-schema: never
+      cleanup-cron: "${APP_SESSION_CLEANUP_CRON:0 * * * * *}"
   mail:
     port: 587
     properties:
@@ -54,6 +59,9 @@ server:
     include-message: never
 
 app:
+  jobs:
+    # How often queued email/SMS is sent. Raise it in development so the service can sleep.
+    notifications-delay-ms: ${APP_NOTIFICATIONS_DELAY_MS:60000}
   # Host of the web app: every shop is at <root-domain>/s/<code>, the platform portal at <root-domain>/platform
   root-domain: ${APP_ROOT_DOMAIN:localhost:3000}
   # Scheme for links in emails

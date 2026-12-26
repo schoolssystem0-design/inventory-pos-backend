@@ -55,7 +55,7 @@ public class NotificationDispatcher {
 		this.clock = clock;
 	}
 
-	@Scheduled(fixedDelay = 60_000, initialDelay = 30_000)
+	@Scheduled(fixedDelayString = "${app.jobs.notifications-delay-ms:60000}", initialDelay = 30_000)
 	public void run() {
 		if (!jobs.enabled()) {
 			return;
