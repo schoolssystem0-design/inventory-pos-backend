@@ -35,6 +35,9 @@ class SimpleModeIT extends IntegrationTest {
 			.andExpect(jsonPath("$.due").value("300.00"))
 			.andExpect(jsonPath("$.customerName").value("Aslam"));
 		o.get("/api/v1/pos/catalog").andExpect(jsonPath("$.items[0].sold").value("2.000"));
+		// The daily summary shows what went on udhaar today.
+		o.get("/api/v1/dashboard").andExpect(jsonPath("$.udhaarToday").value("300.00"))
+			.andExpect(jsonPath("$.salesToday").value("300.00"));
 	}
 
 	/** Udhaar "Received money": without the till feature the session the server keeps is used for cash. */

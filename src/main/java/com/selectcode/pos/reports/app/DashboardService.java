@@ -32,7 +32,7 @@ public class DashboardService {
 	public record Dashboard(LocalDate date, Long branchId, String salesToday, Integer invoicesToday,
 			String averageBill, String profitToday, String returnsToday, String cashInDrawers, Integer openTills,
 			String customerDues, String supplierDues, Long lowStock, Long outOfStock, Long expiringSoon,
-			Long transfersInTransit, List<DayPoint> last14Days, List<TopItem> topItems) {
+			Long transfersInTransit, List<DayPoint> last14Days, List<TopItem> topItems, String udhaarToday) {
 	}
 
 	public record SearchHit(String type, long id, String title, String subtitle) {
@@ -129,6 +129,11 @@ public class DashboardService {
 		}
 		String customerDues = customers ? Amounts.text(jdbc.queryForObject(
 				"select coalesce(sum(balance), 0) from customer where balance > 0", BigDecimal.class)) : null;
+		// Put on account at the counter today, on today's bills.
+		String udhaarToday = sales && customers ? Amounts.text(jdbc.queryForObject("""
+				select coalesce(sum(l.debit - l.credit), 0) from customer_ledger l join sale s on s.id = l.doc_id
+				where l.doc_type in ('SALE', 'SALE_PAYMENT') and s.status = 'POSTED' and s.business_date = ?""" + b,
+				BigDecimal.class, Date.valueOf(today))) : null;
 		String supplierDues = suppliers ? Amounts.text(jdbc.queryForObject(
 				"select coalesce(sum(balance), 0) from supplier where balance > 0", BigDecimal.class)) : null;
 		Long low = null;
@@ -147,7 +152,7 @@ public class DashboardService {
 			transit = jdbc.queryForObject("select count(*) from transfer where status = 'DISPATCHED'", Long.class);
 		}
 		return new Dashboard(today, branchId, salesToday, invoices, average, profit, returns, drawers, openTills,
-				customerDues, supplierDues, low, out, expiring, transit, days, top);
+				customerDues, supplierDues, low, out, expiring, transit, days, top, udhaarToday);
 	}
 
 	/** Search (Ctrl K): products by name/SKU/barcode/formula, customers, suppliers, invoices and IMEIs. */
